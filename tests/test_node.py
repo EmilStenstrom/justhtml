@@ -1085,6 +1085,13 @@ class TestNode(unittest.TestCase):
         doc = JustHTML('<a href="https://example.com/a\\">x</a>', fragment=True)
         assert doc.to_markdown() == "[x](<https://example.com/a%5C>)"
 
+    def test_to_markdown_encodes_character_references_in_link_destinations(self):
+        doc = JustHTML('<a href="/item/&amp;#65;(2)">one</a> <a href="/item/&amp;copy;">two</a>', fragment=True)
+        assert doc.to_markdown() == "[one](</item/%26#65;(2)>) [two](/item/%26copy;)"
+        assert _markdown_link_destination("/item/&#65") == "/item/%26#65"
+        assert _markdown_link_destination("/item/&amp;copy;") == "/item/%26amp;copy;"
+        assert _markdown_link_destination("https://example.com/?a=1&b=2") == "https://example.com/?a=1&b=2"
+
     def test_markdown_thematic_or_setext_line_helper_edge_cases(self):
         assert _markdown_thematic_or_setext_line("   ", "-", minimum_markers=3) is False
         assert _markdown_thematic_or_setext_line("- - -", "-", minimum_markers=3) is True

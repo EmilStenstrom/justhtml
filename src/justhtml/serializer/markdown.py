@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -14,6 +15,7 @@ if TYPE_CHECKING:
 
 
 _MARKDOWN_OMITTED_TAGS = frozenset({"script", "style", "textarea"})
+_LINK_REFERENCE_AMPERSAND = re.compile(r"&(?=#|[A-Za-z][A-Za-z0-9]*;)")
 
 
 def _markdown_code_text(node: NodeType) -> str:
@@ -155,6 +157,10 @@ def _markdown_link_destination(url: str) -> str:
     u = (url or "").strip()
     if not u:
         return ""
+
+    # Renderers can decode character references in destinations, changing the
+    # URL after sanitization. Ordinary query separators stay literal.
+    u = _LINK_REFERENCE_AMPERSAND.sub("%26", u)
 
     # If the destination contains characters that can terminate or confuse
     # the Markdown destination parser, wrap in <...> and percent-encode
