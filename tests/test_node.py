@@ -918,7 +918,11 @@ class TestNode(unittest.TestCase):
 
     def test_to_markdown_link_without_href(self):
         doc = JustHTML("<p><a>text</a></p>")
-        assert doc.to_markdown() == "[text]"
+        assert doc.to_markdown() == r"\[text\]"
+
+    def test_to_markdown_link_label_stays_literal_next_to_link_syntax(self):
+        doc = JustHTML('<p><a href="">guide</a>(/guide)</p><p><a>guide</a>: /guide</p><p><a>guide</a></p>')
+        assert doc.to_markdown() == "\\[guide\\](/guide)\n\n\\[guide\\]: /guide\n\n\\[guide\\]"
 
     def test_to_markdown_link_destination_wrapped_when_parentheses(self):
         doc = JustHTML("<p><a href='https://e.com/a(b)c'>x</a></p>")

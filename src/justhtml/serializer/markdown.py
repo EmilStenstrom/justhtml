@@ -747,10 +747,11 @@ def _to_markdown_walk(
             link_text = inner_builder.fragment()
             if inner_builder._leading_space:
                 parent_builder.text(" ")
-            parent_builder.raw("[")
+            # A label without a destination must stay literal next to text.
+            parent_builder.raw("[" if href else r"\[")
             if link_text is not None:
                 parent_builder.raw(link_text)
-            parent_builder.raw("]")
+            parent_builder.raw("]" if href else r"\]")
             if href:
                 parent_builder.raw("(")
                 parent_builder.raw(_markdown_link_destination(href))

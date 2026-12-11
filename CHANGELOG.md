@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Encode character references in Markdown link destinations so renderers cannot change a URL after sanitization.
+- Escape the brackets around Markdown link labels with no destination so adjacent text cannot turn them into links.
 
 ## [3.18.0] - 2026-11-23
 

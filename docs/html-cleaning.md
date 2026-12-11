@@ -50,7 +50,7 @@ print(doc.to_markdown())
 <!-- justhtml: output -->
 
 ```markdown
-Hello **world** [bad] [ok](https://example.com/?a=1&b=2)
+Hello **world** \[bad\] [ok](https://example.com/?a=1&b=2)
 ```
 
 ## Default sanitization policy
