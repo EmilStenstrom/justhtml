@@ -176,6 +176,8 @@ Out of scope:
   contain no markup.
 - Making `html_passthrough=True` Markdown output safe for every Markdown
   renderer.
+- Markdown renderers need to support fenced code blocks. For untrusted input,
+  sanitize the rendered HTML before inserting it into a page.
 
 ### 5. Transform Pipeline
 

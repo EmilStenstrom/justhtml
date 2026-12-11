@@ -189,7 +189,7 @@ doc.to_markdown(html_passthrough=True)
 
 Sanitization runs during construction. By default, `JustHTML(..., sanitize=True)` sanitizes the DOM before Markdown serialization. Transforms after an explicit `Sanitize(...)` can reintroduce unsafe content.
 
-The result is Markdown source. Before embedding it into a page, render it with a compliant Markdown renderer. To display the raw source inside HTML, escape it first.
+Render the result with a CommonMark-compatible renderer that supports fenced code blocks. When the original HTML is untrusted, sanitize the rendered HTML before inserting it into a page. To display the Markdown source inside HTML, escape it first. See [Markdown rendering](text.md#2-to_markdown-github-flavored-markdown).
 
 Markdown output may contain sanitized raw HTML for tables and images. Use `to_text()` when you need plain text with no HTML.
 
