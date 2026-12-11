@@ -264,7 +264,7 @@ class TestTransformsSanitizeIntegration(unittest.TestCase):
         )
 
         assert doc.to_html(pretty=False) == '<img src="/x" onerror="alert(1)">'
-        assert doc.to_markdown() == '<img src="/x" onerror="alert(1)">'
+        assert doc.to_markdown() == '<img src="/x" onerror="alert&#40;1&#41;">'
 
     def test_explicit_sanitize_allows_later_transforms_to_reintroduce_unsafe_attrs(self) -> None:
         doc = JustHTML(

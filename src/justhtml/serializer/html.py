@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from enum import Enum
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote as url_quote
 
@@ -296,6 +296,7 @@ def serialize_start_tag(
     use_trailing_solidus: bool = False,
     is_void: bool = False,
     namespace: str | None = "html",
+    value_translation: dict[int, str] | None = None,
 ) -> str:
     name = _validate_serializable_tag_name(name)
     if not attrs:
@@ -324,13 +325,15 @@ def serialize_start_tag(
             parts_extend((" ", key, '=""'))
             continue
 
-        if not quote_attr_values and _can_unquote_attr_value(value):
+        if value_translation is None and not quote_attr_values and _can_unquote_attr_value(value):
             escaped = value.replace("&", "&amp;").replace("<", "&lt;")
             parts_extend((" ", key, "=", escaped))
             continue
 
         quote = _choose_attr_quote(value, quote_char)
         escaped = _escape_attr_value(value, quote)
+        if value_translation is not None:
+            escaped = escaped.translate(value_translation)
         parts_extend((" ", key, "=", quote, escaped, quote))
 
     if use_trailing_solidus and is_void:
@@ -345,7 +348,12 @@ def serialize_end_tag(name: str) -> str:
     return f"</{name}>"
 
 
-def _node_to_html_compact(node: Any, *, omit_tags: frozenset[str] = frozenset()) -> str:
+def _node_to_html_compact(
+    node: Any,
+    *,
+    omit_tags: frozenset[str] = frozenset(),
+    value_translation: dict[int, str] | None = None,
+) -> str:
     """Serialize a node subtree to compact HTML (no newlines/indentation).
 
     This is a hot path for `to_html(..., pretty=False)`, so it is implemented
@@ -361,7 +369,11 @@ def _node_to_html_compact(node: Any, *, omit_tags: frozenset[str] = frozenset())
 
     void_elements = VOID_ELEMENTS
     serialize_text = _serialize_text_for_parent
-    serialize_start_tag_ = serialize_start_tag
+    serialize_start_tag_ = (
+        serialize_start_tag
+        if value_translation is None
+        else partial(serialize_start_tag, value_translation=value_translation)
+    )
 
     while stack:
         item = stack_pop()
@@ -378,7 +390,8 @@ def _node_to_html_compact(node: Any, *, omit_tags: frozenset[str] = frozenset())
             data = item.data
             if data:
                 parent = item.parent
-                append(serialize_text(data, parent))
+                serialized = serialize_text(data, parent)
+                append(serialized if value_translation is None else serialized.translate(value_translation))
             continue
 
         if name == "#comment":

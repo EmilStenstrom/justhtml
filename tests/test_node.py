@@ -746,6 +746,27 @@ class TestNode(unittest.TestCase):
         assert "<td>A</td>" in md
         assert "</table>" in md
 
+    def test_to_markdown_escapes_image_values_for_inline_and_block_html(self):
+        image = '<img src="/image" alt="A\n\nB" title="[guide](/guide) &amp; `note`">'
+        escaped = '<img src="/image" alt="A&#10;&#10;B" title="&#91;guide&#93;&#40;/guide&#41; &amp; &#96;note&#96;">'
+        assert JustHTML(image, fragment=True).to_markdown() == escaped
+        doc = JustHTML(f"<p>See {image} below</p>", fragment=True)
+        assert doc.to_markdown() == f"See {escaped} below"
+        assert doc.root.to_markdown(html_passthrough=True) == f"See {image} below"
+
+    def test_to_markdown_escapes_table_values_inside_markdown_containers(self):
+        table = "<table><tr><td>A\n\n[guide](/guide)</td></tr></table>"
+        escaped = "<table><tbody><tr><td>A&#10;&#10;&#91;guide&#93;&#40;/guide&#41;</td></tr></tbody></table>"
+        for html in (
+            table,
+            f"<a href='/section'>{table}</a>",
+            f"<ul><li>{table}</li></ul>",
+            f"<blockquote>{table}</blockquote>",
+        ):
+            doc = JustHTML(html, fragment=True)
+            assert escaped in doc.to_markdown()
+            assert JustHTML(escaped, fragment=True).query("td")[0].to_text(strip=False) == "A\n\n[guide](/guide)"
+
     def test_to_markdown_ignores_comment_and_doctype(self):
         root = Node("div")
         root.append_child(Comment(data="nope"))

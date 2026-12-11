@@ -15,7 +15,11 @@ if TYPE_CHECKING:
 
 
 _MARKDOWN_OMITTED_TAGS = frozenset({"script", "style", "textarea"})
+_MARKDOWN_RAW_HTML_OMITTED = _MARKDOWN_OMITTED_TAGS | {"#comment", "#processing-instruction", "!doctype"}
 _LINK_REFERENCE_AMPERSAND = re.compile(r"&(?=#|[A-Za-z][A-Za-z0-9]*;)")
+# Blank lines end Markdown HTML blocks. Inline HTML can also share a line
+# with Markdown syntax. The HTML parser restores these characters in values.
+_MARKDOWN_HTML_VALUE_TRANSLATION = {ord(ch): f"&#{ord(ch)};" for ch in "\r\n[]()!`*_\\|~"}
 
 
 def _markdown_code_text(node: NodeType) -> str:
@@ -511,7 +515,8 @@ def _to_markdown_walk(
                 continue
 
             if tag == "img":
-                current_builder.raw(current.to_html(indent=0, indent_size=2, pretty=False))
+                translation = None if html_passthrough else _MARKDOWN_HTML_VALUE_TRANSLATION
+                current_builder.raw(_node_to_html_compact(current, value_translation=translation))
                 continue
 
             if tag == "table" or tag in _MARKDOWN_OMITTED_TAGS:
@@ -520,7 +525,13 @@ def _to_markdown_walk(
                 if html_passthrough:
                     current_builder.raw(current.to_html(indent=0, indent_size=2, pretty=False))
                 elif tag == "table":
-                    current_builder.raw(_node_to_html_compact(current, omit_tags=_MARKDOWN_OMITTED_TAGS))
+                    current_builder.raw(
+                        _node_to_html_compact(
+                            current,
+                            omit_tags=_MARKDOWN_RAW_HTML_OMITTED,
+                            value_translation=_MARKDOWN_HTML_VALUE_TRANSLATION,
+                        )
+                    )
                 if not current_in_link:
                     current_builder.ensure_newlines(2)
                 continue
