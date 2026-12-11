@@ -2,6 +2,7 @@ import sys
 import unittest
 from collections import Counter
 from dataclasses import replace
+from unittest.mock import patch
 
 from justhtml import JustHTML, Sanitize, sanitize_dom
 from justhtml.dom import DocumentFragment, Element, Template, Text
@@ -1220,6 +1221,24 @@ class TestParserFormattingAndLists(_ParserEngineTestCase):
 
 
 class TestParserFragmentsAndTextModes(_ParserEngineTestCase):
+    def test_literal_less_than_signs_stay_in_one_text_run(self) -> None:
+        comparison = "1 < 2 &amp; 3 < 4 <é <"
+        source = f"<p>{comparison}<B>note</B></p>end<"
+        expected = "<p>1 &lt; 2 &amp; 3 &lt; 4 &lt;é &lt;<b>note</b></p>end&lt;"
+        appended = []
+        append_text = ParseEngine._append_text
+
+        def record(engine: ParseEngine, raw: str, source_pos: int | None = None) -> None:
+            appended.append((raw, source_pos))
+            append_text(engine, raw, source_pos)
+
+        for options in ({}, {"sanitize": False}, {"transforms": [Sanitize()]}):
+            self.assert_parses_to(source, expected, fragment=True, **options)
+            with patch.object(ParseEngine, "_append_text", record):
+                self.assert_parses_to(source, expected, fragment=True, track_node_locations=True, **options)
+            assert appended == [(comparison, 3), ("note", source.index("note")), ("end<", source.index("end"))]
+            appended.clear()
+
     def test_template_colgroup_keeps_leading_whitespace_and_text_locations(self) -> None:
         source = "<template><colgroup> \t&#32;item</template>"
         for track_locations in (False, True):

@@ -66,6 +66,7 @@ _DOCTYPE_RE = re.compile(
 _SPACE = _scanner.SPACE
 _SPACE_REFERENCE_RE = re.compile(r"&(?:#[xX][0-9a-fA-F]+;?|#[0-9]+;?|Tab;|NewLine;)")
 _ASCII_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_MARKUP_OPENERS = _ASCII_LETTERS + "/!?"
 _TAG_NAME_STOP = _scanner.TAG_NAME_STOP + "\r"
 _ATTR_NAME_STOP = _scanner.ATTR_NAME_STOP + "\r"
 _ATTR_VALUE_STOP = _scanner.ATTR_VALUE_STOP
@@ -1203,7 +1204,6 @@ class ParseEngine:
         "_fast_text_options",
         "_foreign_context_seen",
         "_form_element",
-        "_foster_next_table_whitespace",
         "_fragment",
         "_fragment_context_name",
         "_fragment_context_namespace",
@@ -1311,7 +1311,6 @@ class ParseEngine:
         self._eof_drop_mode = 0
         self._explicit_head = False
         self._explicit_html = False
-        self._foster_next_table_whitespace = 0
         self._form_element: Element | None = None
         self._frameset_blocked = False
         self._frameset_seen = False
@@ -2041,6 +2040,10 @@ class ParseEngine:
         )
         while pos < end:
             lt = find("<", pos, end)
+            # The tag-open state emits a literal '<' if no markup follows
+            # (§13.2.5.6). Keep it in the current character-data run.
+            while lt != -1 and (lt + 1 == end or html[lt + 1] not in _MARKUP_OPENERS):
+                lt = find("<", lt + 1, end)
             text_end = end if lt == -1 else lt
             if text_end > pos:
                 raw = html[pos:text_end]
@@ -2050,7 +2053,6 @@ class ParseEngine:
                     and fast_text_options
                     and not (self._mode_flags & _TEXT_SPECIAL_MODE)
                     and not self._active_formatting_dirty
-                    and not self._foster_next_table_whitespace
                     and not self._ignore_lf
                     and (parent.namespace is None or parent.namespace == "html")
                     and parent.name not in _SLOW_TEXT_PARENT_TAGS
@@ -2083,13 +2085,8 @@ class ParseEngine:
             if lt == -1:
                 return end
             pos = lt + 1
-            if pos >= end:
-                append_text("<", lt)
-                return end
-
             ch = html[pos]
             if ch == "/":
-                self._foster_next_table_whitespace = 0
                 if self._ignore_lf:
                     end_tag_name_pos = pos + 1
                     if end_tag_name_pos < end:
@@ -2105,7 +2102,6 @@ class ParseEngine:
                 pos = parse_end_tag(pos + 1, end)
                 continue
             if ch in _ASCII_LETTERS:
-                self._foster_next_table_whitespace = 0
                 if self._ignore_lf and self._find_tag_end(pos + 1, end) != -1:
                     # A complete start tag is the next token, so a pending
                     # <pre>/<listing> leading-LF exception cannot leak past it.
@@ -2113,7 +2109,6 @@ class ParseEngine:
                 pos = parse_start_tag(pos, end)
                 continue
             if ch == "!":
-                self._foster_next_table_whitespace = 0
                 if html.startswith("<!--", lt):
                     close = self._find_comment_end(pos + 1, end)
                     if close == -1:
@@ -2189,49 +2184,46 @@ class ParseEngine:
                     self._append_comment(html[pos + 1 : comment_end].replace("\0", "\ufffd"), lt)
                 pos = end if gt == -1 else gt + 1
                 continue
-            if ch == "?":
-                self._foster_next_table_whitespace = 0
-                self._ignore_lf = False
-                gt = html.find(">", pos + 1, end)
-                if self._raw_mode and self._track_tag_spans:
-                    append_text(html[lt:end] if gt == -1 else html[lt : gt + 1], lt)
-                    pos = end if gt == -1 else gt + 1
+            # A question mark opens a processing instruction or bogus comment.
+            self._ignore_lf = False
+            gt = html.find(">", pos + 1, end)
+            if self._raw_mode and self._track_tag_spans:
+                append_text(html[lt:end] if gt == -1 else html[lt : gt + 1], lt)
+                pos = end if gt == -1 else gt + 1
+                continue
+            if self._raw_mode and len(self._stack) > 1 and self._stack[-1].name in self._rawtext_element_tags:
+                comment_end = end if gt == -1 else gt
+                append_text(html[lt:comment_end] if gt == -1 else html[lt : gt + 1], lt)
+                pos = end if gt == -1 else gt + 1
+                continue
+            if gt == -1:
+                if pos + 1 >= end:
+                    pos = end
                     continue
-                if self._raw_mode and len(self._stack) > 1 and self._stack[-1].name in self._rawtext_element_tags:
-                    comment_end = end if gt == -1 else gt
-                    append_text(html[lt:comment_end] if gt == -1 else html[lt : gt + 1], lt)
-                    pos = end if gt == -1 else gt + 1
-                    continue
-                if gt == -1:
-                    if pos + 1 >= end:
-                        pos = end
-                        continue
-                    next_ch = html[pos + 1]
-                    if _is_processing_instruction_name_start(next_ch):
-                        target_end = pos + 2
-                        while target_end < end and _is_processing_instruction_name_char(html[target_end]):
-                            target_end += 1
-                        if html[pos + 1 : target_end].lower().startswith("xml") and not self._drop_comments:
-                            self._append_comment(html[pos:end], lt)
-                        pos = end
-                        continue
-                    if next_ch not in _SPACE:
-                        if next_ch == "#" and not self._drop_comments:
-                            self._append_comment(html[pos:end], lt)
-                        pos = end
-                        continue
-                    if not self._drop_comments:
+                next_ch = html[pos + 1]
+                if _is_processing_instruction_name_start(next_ch):
+                    target_end = pos + 2
+                    while target_end < end and _is_processing_instruction_name_char(html[target_end]):
+                        target_end += 1
+                    if html[pos + 1 : target_end].lower().startswith("xml") and not self._drop_comments:
                         self._append_comment(html[pos:end], lt)
                     pos = end
                     continue
-                pi_data = self._processing_instruction_data(pos + 1, gt)
-                if pi_data is not None and not self._drop_comments:
-                    self._append_processing_instruction(pi_data, lt)
-                elif not self._drop_comments:
-                    self._append_comment(html[pos:gt].replace("\0", "\ufffd"), lt)
-                pos = end if gt == -1 else gt + 1
+                if next_ch not in _SPACE:
+                    if next_ch == "#" and not self._drop_comments:
+                        self._append_comment(html[pos:end], lt)
+                    pos = end
+                    continue
+                if not self._drop_comments:
+                    self._append_comment(html[pos:end], lt)
+                pos = end
                 continue
-            append_text("<", lt)
+            pi_data = self._processing_instruction_data(pos + 1, gt)
+            if pi_data is not None and not self._drop_comments:
+                self._append_processing_instruction(pi_data, lt)
+            elif not self._drop_comments:
+                self._append_comment(html[pos:gt].replace("\0", "\ufffd"), lt)
+            pos = gt + 1
         return pos
 
     def _find_comment_end(self, pos: int, end: int) -> int:
@@ -2267,10 +2259,6 @@ class ParseEngine:
         stack = self._stack
         parent = stack[-1]
         raw_is_space: bool | None = None
-        pending_table_whitespace = 0
-        if self._foster_next_table_whitespace:  # pragma: no branch - opposite edge requires invalid parser state
-            pending_table_whitespace = int(self._foster_next_table_whitespace)
-            self._foster_next_table_whitespace = 0  # pragma: no cover - unreachable after parser-state guards
         if not self._quirks_mode:
             # In the initial/before-head modes only HTML whitespace is ignored.
             # A NUL implies the document shell before "in body" discards it.
@@ -2460,37 +2448,16 @@ class ParseEngine:
                 "html",
                 _PARSER_ONLY_NAMESPACE,
             }
-            if parent_is_table_foster:
-                is_table_space = text.strip(_SPACE) == ""
-                if not is_table_space:
-                    if pending_table_whitespace:
-                        children: list[Any] = parent.children  # type: ignore[assignment]
-                        if (
-                            children
-                            and type(children[-1]) is Text
-                            and not (  # pragma: no branch
-                                children[-1].data or ""
-                            ).strip(_SPACE)
-                        ):
-                            previous = children[-1].data or ""
-                            pending = previous[-pending_table_whitespace:]
-                            remaining = previous[:-pending_table_whitespace]
-                            text = pending + text
-                            if remaining:
-                                children[-1].data = remaining
-                            else:
-                                children.pop()
-                    foster = self._foster_parent_for(parent)
+            if parent_is_table_foster and text.strip(_SPACE):
+                foster = self._foster_parent_for(parent)
             if foster is None:
-                children = parent.children  # type: ignore[assignment]
+                children: list[Any] = parent.children  # type: ignore[assignment]
                 if children and type(children[-1]) is Text:
                     children[-1].data = (children[-1].data or "") + text
                 else:
                     node = self._new_text(text, source_pos) if self._track_node_locations else Text(text)
                     children.append(node)
                     node.parent = parent
-                if parent_is_table_foster and is_table_space:
-                    self._foster_next_table_whitespace = pending_table_whitespace + len(text)
             else:
                 foster_parent, position = foster
                 node = self._new_text(text, source_pos) if self._track_node_locations else Text(text)
@@ -6524,8 +6491,6 @@ class ParseEngine:
             self._append_text_boundary(self._current_parent())
             return end
         self._append_text_boundary(self._current_parent())
-        if name in {"script", "style"}:  # pragma: no branch - opposite edge requires invalid parser state
-            self._foster_next_table_whitespace = 0
         return next_pos
 
     def _skip_subtree(self, name: str, pos: int, end: int, *, detect_foreign_breakout: bool = False) -> int:

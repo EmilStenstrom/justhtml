@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Encode character references in Markdown link destinations so renderers cannot change a URL after sanitization.
 - Escape the brackets around Markdown link labels with no destination so adjacent text cannot turn them into links.
 - Encode line breaks and Markdown punctuation in raw table and image HTML so renderers preserve those values as data.
+- Keep literal less-than signs in HTML text runs to avoid quadratic parsing time from repeatedly copying text nodes.
 
 ## [3.18.0] - 2026-11-23
 

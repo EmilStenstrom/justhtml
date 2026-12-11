@@ -58,6 +58,20 @@
 |     <table>
 
 #data
+<table>  < 2<tr><td>cell</td></tr></table>
+#errors
+#document
+| <html>
+|   <head>
+|   <body>
+|     "  < 2"
+|     <table>
+|       <tbody>
+|         <tr>
+|           <td>
+|             "cell"
+
+#data
 <table><td><!-- comment in cell --></td></table>
 #errors
 (1,1): expected-doctype-but-got-start-tag

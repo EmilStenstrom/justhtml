@@ -500,6 +500,21 @@
 |   <body>
 
 #data
+<template><colgroup>  < 2<col></template>
+#errors
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <colgroup>
+|           "  "
+|         "< 2"
+|         <colgroup>
+|           <col>
+|   <body>
+
+#data
 <template><colgroup><v>
 #errors
 #document
