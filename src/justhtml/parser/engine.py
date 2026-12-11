@@ -2293,8 +2293,20 @@ class ParseEngine:
         if self._fragment_context_name == "colgroup":
             return
         if self._template_modes and self._template_modes[-1] == _TEMPLATE_MODE_COLGROUP:
-            if raw.strip(_SPACE):  # pragma: no branch - whitespace leaves colgroup mode unchanged
+            leading = _leading_text_space_end(raw)
+            if leading < len(raw):
                 if len(self._stack) > 1 and self._stack[-1].name == "colgroup":  # pragma: no branch
+                    # In column group mode, whitespace stays in the colgroup
+                    # before the first non-whitespace character closes it.
+                    if leading:
+                        whitespace = self._clean_text(raw[:leading])
+                        node = (
+                            self._new_text(whitespace, source_pos) if self._track_node_locations else Text(whitespace)
+                        )
+                        self._append(self._stack[-1], node)
+                        raw = raw[leading:]
+                        if source_pos is not None:  # pragma: no branch - parser text always has a source offset
+                            source_pos += leading
                     self._stack.pop()
                     self._template_modes[-1] = _TEMPLATE_MODE_TABLE
                 else:

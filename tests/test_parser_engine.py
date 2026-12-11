@@ -1220,6 +1220,24 @@ class TestParserFormattingAndLists(_ParserEngineTestCase):
 
 
 class TestParserFragmentsAndTextModes(_ParserEngineTestCase):
+    def test_template_colgroup_keeps_leading_whitespace_and_text_locations(self) -> None:
+        source = "<template><colgroup> \t&#32;item</template>"
+        for track_locations in (False, True):
+            raw = JustHTML(source, fragment=True, sanitize=False, track_node_locations=track_locations)
+            template = raw.query_one("template")
+            colgroup, text = template.template_content.children
+            assert colgroup.children[0].data == " \t "
+            assert text.data == "item"
+            if track_locations:
+                assert colgroup.children[0].origin_location == (1, source.index(" \t") + 1)
+                assert text.origin_location == (1, source.index("item") + 1)
+        assert JustHTML(source, fragment=True).to_html() == ""
+        assert JustHTML(source, fragment=True, transforms=[Sanitize()]).to_html(pretty=False) == " \t item"
+        whitespace_only = "<template><colgroup>&#32;</template>"
+        assert JustHTML(whitespace_only, fragment=True, sanitize=False).to_html(pretty=False) == (
+            "<template><colgroup> </colgroup></template>"
+        )
+
     def test_null_character_tokens_follow_tree_construction_context(self) -> None:
         cases = (
             ("<p>a<\0b</p>", "a<b"),
