@@ -31,8 +31,8 @@ def _markdown_code_text(node: NodeType) -> str:
 def _markdown_escape_text(s: str) -> str:
     if not s:
         return ""
-    # Escape Markdown syntax and HTML-significant characters so text content
-    # cannot turn into raw HTML when rendered from Markdown.
+    # Keep text literal when rendered from Markdown. In particular, a literal
+    # exclamation mark must not turn a following link into an image.
     out: list[str] = []
     for ch in s:
         if ch == "&":
@@ -41,7 +41,7 @@ def _markdown_escape_text(s: str) -> str:
         if ch == "<":
             out.append("&lt;")
             continue
-        if ch in "\\`*_[]":
+        if ch in "\\`*_[]!":
             out.append("\\")
         out.append(ch)
     return "".join(out)

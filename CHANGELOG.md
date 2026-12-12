@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Escape literal exclamation marks in Markdown text so adjacent links cannot render as images and bypass the image URL policy.
+
 ## [3.19.0] - 2026-12-11
 
 ### Security

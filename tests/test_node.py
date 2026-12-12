@@ -945,6 +945,11 @@ class TestNode(unittest.TestCase):
         doc = JustHTML('<p><a href="">guide</a>(/guide)</p><p><a>guide</a>: /guide</p><p><a>guide</a></p>')
         assert doc.to_markdown() == "\\[guide\\](/guide)\n\n\\[guide\\]: /guide\n\n\\[guide\\]"
 
+    def test_to_markdown_keeps_exclamation_marks_literal_before_links(self):
+        for punctuation in ("!", "&#33;", "!<span></span>"):
+            doc = JustHTML(f'<p>Read on{punctuation}<a href="/guide">guide</a></p>', fragment=True)
+            assert doc.to_markdown() == r"Read on\![guide](/guide)"
+
     def test_to_markdown_link_destination_wrapped_when_parentheses(self):
         doc = JustHTML("<p><a href='https://e.com/a(b)c'>x</a></p>")
         assert doc.to_markdown() == "[x](<https://e.com/a(b)c>)"
