@@ -156,6 +156,7 @@ class TestSanitizePlumbing(unittest.TestCase):
     def test_urlproxy_rejects_fragment_or_duplicate_proxy_param(self) -> None:
         for proxy_url in (
             "/proxy#fragment",
+            "/proxy#",
             "/proxy?url=https://evil.example/x",
             "/proxy?next=/ok&url=",
             "/proxy?u%72l=https://evil.example/x",

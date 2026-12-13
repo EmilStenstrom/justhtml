@@ -200,7 +200,7 @@ def _validate_proxy_url(proxy_url: str, proxy_param: str) -> None:
     if scheme in {"http", "https"} and not normalized_proxy_url.startswith(f"{scheme}://"):
         raise ValueError("UrlProxy.url must be relative or use the http/https scheme")
     parsed_proxy_url = urlsplit(proxy_url)
-    if parsed_proxy_url.fragment:
+    if "#" in proxy_url:
         raise ValueError("UrlProxy.url must not contain a fragment")
     if any(name == proxy_param for name, _value in parse_qsl(parsed_proxy_url.query, keep_blank_values=True)):
         raise ValueError("UrlProxy.url must not already contain UrlProxy.param")
