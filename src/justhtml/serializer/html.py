@@ -36,8 +36,10 @@ _LITERAL_TEXT_SERIALIZATION_ELEMENTS = frozenset(
     {"iframe", "noembed", "noframes", "plaintext", "script", "style", "xmp"}
 )
 _NEUTRALIZED_RAWTEXT_ELEMENTS = _LITERAL_TEXT_SERIALIZATION_ELEMENTS - {"plaintext"}
-_SERIALIZABLE_TAG_NAME_RE = re.compile(r"^[A-Za-z][^\t\n\f\r />]*$")
-_SERIALIZABLE_ATTR_NAME_RE = re.compile(r"^[^\t\n\f\r />=]+$")
+_SERIALIZABLE_TAG_NAME_RE = re.compile(r"[A-Za-z][^\t\n\f\r />]*")
+_SERIALIZABLE_ATTR_NAME_RE = re.compile(r"[^\t\n\f\r />=]+")
+# Keep both the entry count and retained key sizes bounded.
+_MAX_CACHED_NAME_LENGTH = 128
 _BOOLEAN_ATTRIBUTES = {
     "*": frozenset({"autofocus", "headingreset", "inert", "itemscope"}),
     "audio": frozenset({"autoplay", "controls", "loop", "muted"}),
@@ -96,25 +98,37 @@ def _escape_text(text: str | None) -> str:
 
 
 def _validate_serializable_name(name: str, pattern: re.Pattern[str], kind: str) -> str:
-    if not pattern.match(name):
+    if not pattern.fullmatch(name):
         raise ValueError(f"Unsafe {kind} name for serialization: {name!r}")
     return name
 
 
 @lru_cache(maxsize=4096)
-def _validate_serializable_tag_name(name: str) -> str:
+def _validate_short_tag_name(name: str) -> str:
     return _validate_serializable_name(name, _SERIALIZABLE_TAG_NAME_RE, "element")
 
 
 @lru_cache(maxsize=8192)
+def _validate_short_attr_name(name: str) -> str:
+    return _validate_serializable_name(name, _SERIALIZABLE_ATTR_NAME_RE, "attribute")
+
+
+def _validate_serializable_tag_name(name: str) -> str:
+    if len(name) <= _MAX_CACHED_NAME_LENGTH:
+        return _validate_short_tag_name(name)
+    return _validate_serializable_name(name, _SERIALIZABLE_TAG_NAME_RE, "element")
+
+
 def _validate_serializable_attr_name(name: str) -> str:
+    if len(name) <= _MAX_CACHED_NAME_LENGTH:
+        return _validate_short_attr_name(name)
     return _validate_serializable_name(name, _SERIALIZABLE_ATTR_NAME_RE, "attribute")
 
 
 def _safe_doctype_name(name: str) -> str:
     if not name:
         return ""
-    if not _SERIALIZABLE_TAG_NAME_RE.match(name):
+    if not _SERIALIZABLE_TAG_NAME_RE.fullmatch(name):
         return ""
     return name
 

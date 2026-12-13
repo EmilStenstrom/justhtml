@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Avoid repeatedly copying source text when placing comments after the document body.
 - Neutralize raw-text closing tags across DOM node boundaries in compact and pretty HTML output.
 - Replace lone Unicode surrogates in Markdown destinations and percent-encoded URLs to avoid encoding errors.
+- Validate complete HTML names and keep long tag and attribute names out of the serializer caches.
 
 ## [3.20.0] - 2026-12-13
 

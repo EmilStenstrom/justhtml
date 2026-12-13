@@ -27,6 +27,7 @@ from justhtml.serializer import (
     to_html,
     to_test_format,
 )
+from justhtml.serializer.html import _validate_short_attr_name, _validate_short_tag_name
 from tests.harness.scaling import assert_scales_linearly
 from tests.harness.whitespace import ASCII_WHITESPACE, NON_HTML_WHITESPACE
 
@@ -983,6 +984,22 @@ class TestSerialize(unittest.TestCase):
     def test_serialize_end_tag_rejects_unsafe_element_name(self):
         with self.assertRaisesRegex(ValueError, "Unsafe element name"):
             serialize_end_tag("div><img")
+
+    def test_serialization_validates_names_through_the_last_character(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Unsafe element name"):
+            serialize_end_tag("span\n")
+        with self.assertRaisesRegex(ValueError, "Unsafe attribute name"):
+            serialize_start_tag("span", {"class\n": "a"})
+        assert _serialize_doctype(Node("!doctype", data="html\n")) == "<!DOCTYPE>"
+
+    def test_long_valid_names_are_serialized_without_entering_caches(self) -> None:
+        tag = "custom-" + "x" * 256
+        attr = "data-" + "y" * 256
+        before = (_validate_short_tag_name.cache_info(), _validate_short_attr_name.cache_info())
+        expected = f'<{tag} {attr}="value"></{tag}>'
+        for pretty in (False, True):
+            assert Node(tag, attrs={attr: "value"}).to_html(pretty=pretty) == expected
+        assert (_validate_short_tag_name.cache_info(), _validate_short_attr_name.cache_info()) == before
 
     def test_programmatic_dom_serialization_rejects_unsafe_names(self):
         with self.assertRaisesRegex(ValueError, "Unsafe attribute name"):
