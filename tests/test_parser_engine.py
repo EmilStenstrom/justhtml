@@ -2134,6 +2134,21 @@ class TestParserAttributeProjection(_ParserEngineTestCase):
 
 
 class TestParserEngineInternals(_ParserEngineTestCase):
+    def test_trailing_comment_placement_does_not_copy_preceding_comments(self) -> None:
+        class NoTrailingSlice(str):
+            __slots__ = ()
+
+            def __getitem__(self, key):
+                if isinstance(key, slice) and key.start == 7 and key.stop == 17:
+                    raise AssertionError("comment placement must not copy previously parsed comments")
+                return super().__getitem__(key)
+
+        engine = ParseEngine("</body><!--one--><!--two-->", fragment=False, plan=compile_raw_engine_plan(False))
+        engine.parse()
+        engine._html_input = NoTrailingSlice(engine._html_input)
+        engine._append_comment("two", source_pos=17)
+        assert engine._after_document_mode == _AFTER_BODY
+
     def test_list_item_start_scope_respects_html_boundaries_at_any_depth(self) -> None:
         engine = ParseEngine("", fragment=True)
         for depth in (0, _STACK_COUNT_THRESHOLD):

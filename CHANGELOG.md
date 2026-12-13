@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use indexed scope checks for additional end-tag recovery paths.
 - Track the nearest open HTML element directly during foreign-content recovery.
 - Use indexed scope checks when recovering list and definition-list items.
+- Avoid repeatedly copying source text when placing comments after the document body.
 
 ## [3.20.0] - 2026-12-13
 

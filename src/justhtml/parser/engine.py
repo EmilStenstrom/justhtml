@@ -1834,10 +1834,10 @@ class ParseEngine:
             marker = "</html" if self._after_document_mode == _AFTER_HTML else "</body"
             close_start = self._last_close_tag_start(marker, source_pos)
             close_end = self._html_input.find(">", close_start, source_pos) if close_start != -1 else -1
-            trailing = self._html_input[close_end + 1 : source_pos] if close_end != -1 else ""
-            if trailing and "<" not in trailing and trailing.strip(_SPACE):
-                self._set_after_document_mode(0)
-                self._body_mode_seen = True
+            if close_end != -1 and self._html_input.find("<", close_end + 1, source_pos) == -1:
+                if self._html_input[close_end + 1 : source_pos].strip(_SPACE):
+                    self._set_after_document_mode(0)
+                    self._body_mode_seen = True
         self._set_origin(node, source_pos)
         if self._current_parent() is self._head or (
             not self._fragment
