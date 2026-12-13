@@ -2129,6 +2129,17 @@ class TestParserAttributeProjection(_ParserEngineTestCase):
 
 
 class TestParserEngineInternals(_ParserEngineTestCase):
+    def test_special_end_scope_ignores_foreign_namesakes_of_html_boundaries(self) -> None:
+        engine = ParseEngine("", fragment=True)
+        for depth in (0, _STACK_COUNT_THRESHOLD):
+            audio = Element("audio", {}, "html")
+            prefix = [DocumentFragment(), audio, *[Element("span", {}, "html") for _ in range(depth)]]
+            engine._stack = _CountingStack([*prefix, Element("div", {}, "svg")])
+            assert engine._find_open_end_before_special("audio") == 1
+            assert engine._find_open_end_before_special("slot") is None
+            engine._stack = _CountingStack([*prefix, Element("div", {}, "html")])
+            assert engine._find_open_end_before_special("audio") is None
+
     def test_table_scope_uses_indexes_for_missing_elements(self) -> None:
         class NoStackReads(_CountingStack):
             def __getitem__(self, index):

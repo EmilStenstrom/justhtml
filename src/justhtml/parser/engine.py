@@ -200,6 +200,7 @@ _LIST_ITEM_SCOPE_BOUNDARIES = frozenset(LIST_ITEM_SCOPE_TERMINATORS)
 _PRE_LINEFEED_IGNORING_TAGS = {"listing", "pre"}
 _TABLE_CONTEXT_BOUNDARIES = frozenset({"table"})
 _GENERAL_END_TAG_BOUNDARIES = frozenset(SPECIAL_ELEMENTS) | _BUTTON_SCOPE_BOUNDARIES | _TABLE_CONTEXT_BOUNDARIES
+_MENUITEM_END_SCOPE_TAGS = frozenset({"menuitem", "p"})
 _TABLE_SECTION_TAGS = {"tbody", "thead", "tfoot"}
 _TABLE_CELL_TAGS = {"td", "th"}
 _TABLE_CELL_OR_TABLE_TAGS = _TABLE_CELL_TAGS | _TABLE_CONTEXT_BOUNDARIES
@@ -2728,14 +2729,7 @@ class ParseEngine:
         elif name in {"dd", "dt"}:
             idx = self._find_open_index_before_boundary(name, _DEFINITION_SCOPE_BOUNDARIES)
         elif name in {"audio", "noscript", "slot", "title"}:
-            idx = None
-            for candidate_idx in range(len(stack) - 1, 0, -1):  # pragma: no branch
-                candidate = stack[candidate_idx]
-                if self._node_matches_end_name(candidate, name):
-                    idx = candidate_idx
-                    break
-                if self._is_special_node(candidate):
-                    break
+            idx = self._find_open_end_before_special(name)
         elif name == "summary":
             idx = self._find_open_index_before_boundary(name, _DEFAULT_SCOPE_BOUNDARIES)
         elif self._parser_only_template_depth:
@@ -2960,12 +2954,9 @@ class ParseEngine:
                 else:
                     return pos
         if name == "menuitem":
-            for node in reversed(self._stack):
-                node_name = getattr(node, "name", None)
-                if node_name == "p":
-                    return pos
-                if node_name == "menuitem":
-                    break
+            idx = self._stack.last_index_of_any(_MENUITEM_END_SCOPE_TAGS)
+            if idx is not None and self._stack[idx].name == "p":
+                return pos
         if (
             not self._fragment
             and self._head is not None
@@ -3059,14 +3050,7 @@ class ParseEngine:
         elif name in _TABLE_SCOPED_END_TAGS:
             idx = self._find_open_table_scoped_end_index(name)
         elif name in {"audio", "noscript", "slot", "title"}:
-            idx = None
-            for candidate_idx in range(len(stack) - 1, 0, -1):
-                candidate = stack[candidate_idx]
-                if self._node_matches_end_name(candidate, name):
-                    idx = candidate_idx
-                    break
-                if self._is_special_node(candidate):
-                    break
+            idx = self._find_open_end_before_special(name)
         elif name == "summary":
             idx = self._find_open_index_before_boundary(name, _DEFAULT_SCOPE_BOUNDARIES)
         elif self._template_modes:
@@ -4500,6 +4484,13 @@ class ParseEngine:
         # A synthetic HTML template fragment context sits below any table
         # target. Actual HTML template elements are scope boundaries.
         if target is None or target < stack.last_html_index_of_any(_TABLE_END_SCOPE_BOUNDARIES):
+            return None
+        return target
+
+    def _find_open_end_before_special(self, name: str) -> int | None:
+        stack = self._stack
+        target = stack.last_index_of(name)
+        if target is None or target < stack.last_html_index_of_any(SPECIAL_ELEMENTS):
             return None
         return target
 

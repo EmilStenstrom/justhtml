@@ -338,3 +338,20 @@ expected-doctype-but-got-start-tag
 |       <div>
 |     <dt>
 |       "b"
+
+#data
+<!doctype html><p>First</menuitem><em>still a paragraph</em></p><div>Second</menuitem></div><menuitem>Third</menuitem>
+#errors
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       "First"
+|       <em>
+|         "still a paragraph"
+|     <div>
+|       "Second"
+|     <menuitem>
+|       "Third"
