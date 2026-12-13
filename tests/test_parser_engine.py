@@ -508,12 +508,15 @@ class TestCountingStack(unittest.TestCase):
     def assert_index_matches_contents(self, stack: _CountingStack) -> None:
         """Every ascending list the stack maintains must still describe it."""
         html_expected: dict[str, list[int]] = {}
+        html_positions: list[int] = []
         other_expected: dict[str, list[int]] = {}
         rendered: list[int] = []
         boundaries: list[int] = []
         for index, node in enumerate(stack):
             positions = html_expected if node.namespace in {None, "html"} else other_expected
             positions.setdefault(node.name, []).append(index)
+            if positions is html_expected:
+                html_positions.append(index)
             if node.namespace != "justhtml-parser-only":
                 rendered.append(index)
             if node.namespace not in {None, "html", "justhtml-parser-only"} and _CountingStack._is_foreign_boundary(
@@ -521,6 +524,8 @@ class TestCountingStack(unittest.TestCase):
             ):
                 boundaries.append(index)
         assert stack._html_positions == html_expected
+        assert stack._html_element_positions == html_positions
+        assert stack.last_html_index() == (html_positions[-1] if html_positions and html_positions[-1] else -1)
         assert stack._other_positions == other_expected
         assert stack._rendered_positions == rendered
         assert stack._foreign_boundaries == boundaries

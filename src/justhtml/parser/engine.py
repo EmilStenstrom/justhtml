@@ -766,6 +766,7 @@ class _CountingStack(list[Node]):
 
     __slots__ = (
         "_foreign_boundaries",
+        "_html_element_positions",
         "_html_positions",
         "_indexed",
         "_node_positions",
@@ -793,17 +794,21 @@ class _CountingStack(list[Node]):
         html: dict[str, list[int]] = {}
         other: dict[str, list[int]] = {}
         node_positions: dict[Node, int] = {}
+        html_element_positions: list[int] = []
         foreign_boundaries: list[int] = []
         rendered_positions: list[int] = []
         for index, item in enumerate(self):
             positions = html if item.namespace in {None, "html"} else other
             positions.setdefault(item.name, []).append(index)
             node_positions[item] = index
+            if positions is html:
+                html_element_positions.append(index)
             if item.namespace != _PARSER_ONLY_NAMESPACE:
                 rendered_positions.append(index)
             if item.namespace not in {None, "html", _PARSER_ONLY_NAMESPACE} and (self._is_foreign_boundary(item)):
                 foreign_boundaries.append(index)
         self._html_positions = html
+        self._html_element_positions = html_element_positions
         self._other_positions = other
         self._foreign_boundaries = foreign_boundaries
         self._rendered_positions = rendered_positions
@@ -886,7 +891,7 @@ class _CountingStack(list[Node]):
             return -1
         # The document root sits at index 0 and is never a match, matching the
         # reverse scan above, which stops before it.
-        index = max((positions[-1] for positions in self._html_positions.values()), default=-1)
+        index = self._html_element_positions[-1] if self._html_element_positions else -1
         return index if index > 0 else -1
 
     def last_index_of_any(self, names: Collection[str]) -> int | None:
@@ -970,6 +975,8 @@ class _CountingStack(list[Node]):
         positions = self._html_positions if item.namespace in {None, "html"} else self._other_positions
         positions.setdefault(item.name, []).append(index)
         self._node_positions[item] = index
+        if positions is self._html_positions:
+            self._html_element_positions.append(index)
         if item.namespace != _PARSER_ONLY_NAMESPACE:
             self._rendered_positions.append(index)
         if item.namespace not in {None, "html", _PARSER_ONLY_NAMESPACE} and self._is_foreign_boundary(item):
@@ -982,6 +989,8 @@ class _CountingStack(list[Node]):
         if not bucket:
             del positions[item.name]
         self._node_positions.pop(item, None)
+        if positions is self._html_positions:
+            self._html_element_positions.pop()
         if item.namespace != _PARSER_ONLY_NAMESPACE:
             self._rendered_positions.pop()
         if self._foreign_boundaries and self._foreign_boundaries[-1] == index:
@@ -997,6 +1006,8 @@ class _CountingStack(list[Node]):
         positions = self._html_positions if item.namespace in {None, "html"} else self._other_positions
         insort(positions.setdefault(item.name, []), index)
         self._node_positions[item] = index
+        if positions is self._html_positions:
+            insort(self._html_element_positions, index)
         if item.namespace != _PARSER_ONLY_NAMESPACE:
             insort(self._rendered_positions, index)
         if item.namespace not in {None, "html", _PARSER_ONLY_NAMESPACE} and self._is_foreign_boundary(item):
@@ -1009,6 +1020,8 @@ class _CountingStack(list[Node]):
         if not bucket:
             del positions[item.name]
         self._node_positions.pop(item, None)
+        if positions is self._html_positions:
+            del self._html_element_positions[bisect_left(self._html_element_positions, index)]
         if item.namespace != _PARSER_ONLY_NAMESPACE:
             del self._rendered_positions[bisect_left(self._rendered_positions, index)]
         if item.namespace not in {None, "html", _PARSER_ONLY_NAMESPACE} and self._is_foreign_boundary(item):
@@ -1041,6 +1054,9 @@ class _CountingStack(list[Node]):
             bucket = positions[item.name]
             bucket[bisect_left(bucket, old_position)] = position
             self._node_positions[item] = position
+            if positions is self._html_positions:
+                html_index = bisect_left(self._html_element_positions, old_position)
+                self._html_element_positions[html_index] = position
             if item.namespace != _PARSER_ONLY_NAMESPACE:
                 rendered_index = bisect_left(self._rendered_positions, old_position)
                 self._rendered_positions[rendered_index] = position
