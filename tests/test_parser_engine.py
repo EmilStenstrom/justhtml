@@ -2129,6 +2129,36 @@ class TestParserAttributeProjection(_ParserEngineTestCase):
 
 
 class TestParserEngineInternals(_ParserEngineTestCase):
+    def test_table_scope_uses_indexes_for_missing_elements(self) -> None:
+        class NoStackReads(_CountingStack):
+            def __getitem__(self, index):
+                raise AssertionError("indexed lookup must not walk the open-element stack")
+
+        engine = ParseEngine("", fragment=True)
+        stack = NoStackReads(
+            [DocumentFragment(), *[Element("div", {}, "html") for _ in range(_STACK_COUNT_THRESHOLD)]]
+        )
+        assert stack._indexed
+        engine._stack = stack
+        engine._close_table_cell()
+        assert engine._find_open_table_scoped_end_index("table") is None
+
+    def test_table_end_scope_keeps_html_table_and_template_boundaries(self) -> None:
+        engine = ParseEngine("", fragment=True)
+        for depth in (0, _STACK_COUNT_THRESHOLD):
+            prefix = [DocumentFragment(), *[Element("div", {}, "html") for _ in range(depth)]]
+            table = Element("table", {}, "html")
+            cell = Element("td", {}, "html")
+            inner_table = Element("table", {}, "html")
+            for boundary in (inner_table, Template("template", namespace="html")):
+                engine._stack = _CountingStack([*prefix, table, cell, boundary])
+                assert engine._find_open_table_scoped_end_index("td") is None
+            engine._stack = _CountingStack([*prefix, table, cell, Element("table", {}, "svg")])
+            assert engine._find_open_table_scoped_end_index("table") == len(prefix)
+            assert engine._find_open_table_scoped_end_index("td") == len(prefix) + 1
+            engine._close_table_cell()
+            assert len(engine._stack) == len(prefix) + 3
+
     def test_direct_engine_state_transitions(self) -> None:
         raw_plan = compile_raw_engine_plan(fragment=False)
         raw_fragment_plan = compile_raw_engine_plan(fragment=True)

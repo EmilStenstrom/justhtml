@@ -202,6 +202,8 @@ _TABLE_CONTEXT_BOUNDARIES = frozenset({"table"})
 _GENERAL_END_TAG_BOUNDARIES = frozenset(SPECIAL_ELEMENTS) | _BUTTON_SCOPE_BOUNDARIES | _TABLE_CONTEXT_BOUNDARIES
 _TABLE_SECTION_TAGS = {"tbody", "thead", "tfoot"}
 _TABLE_CELL_TAGS = {"td", "th"}
+_TABLE_CELL_OR_TABLE_TAGS = _TABLE_CELL_TAGS | _TABLE_CONTEXT_BOUNDARIES
+_TABLE_END_SCOPE_BOUNDARIES = _TABLE_CONTEXT_BOUNDARIES | {"template"}
 _TABLE_SCOPED_END_TAGS = {"caption", "table", "tbody", "td", "tfoot", "th", "thead", "tr"}
 _TABLE_FOSTER_TARGETS = {"table", "tbody", "tfoot", "thead", "tr"}
 _SLOW_TEXT_PARENT_TAGS = _TABLE_FOSTER_TARGETS | {"head", "html", "template"}
@@ -4492,15 +4494,13 @@ class ParseEngine:
         return target if target >= stack.last_scope_boundary_index(boundaries) else None
 
     def _find_open_table_scoped_end_index(self, name: str) -> int | None:
-        for idx in range(len(self._stack) - 1, 0, -1):
-            node = self._stack[idx]
-            if node.namespace in {None, "html"} and node.name == name:
-                return idx
-            if node.namespace in {None, "html"} and node.name == "table":
-                return None
-            if type(node) is Template and node.namespace in {None, "html"}:
-                return None
-        return None
+        stack = self._stack
+        target = stack.last_html_index_of(name)
+        # A synthetic HTML template fragment context sits below any table
+        # target. Actual HTML template elements are scope boundaries.
+        if target is None or target < stack.last_html_index_of_any(_TABLE_END_SCOPE_BOUNDARIES):
+            return None
+        return target
 
     def _find_open_index_in_current_scope(self, name: str) -> int | None:
         stack = self._stack
@@ -5227,15 +5227,11 @@ class ParseEngine:
 
     def _close_table_cell(self) -> None:
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):
-            name = getattr(stack[idx], "name", None)
-            if name == "table":
-                return
-            if name in _TABLE_CELL_TAGS:
-                self._mark_active_formatting_dirty()
-                self._clear_active_formatting_to_marker()
-                del stack[idx:]
-                return
+        idx = stack.last_index_of_any(_TABLE_CELL_OR_TABLE_TAGS)
+        if idx is not None and stack[idx].name in _TABLE_CELL_TAGS:
+            self._mark_active_formatting_dirty()
+            self._clear_active_formatting_to_marker()
+            del stack[idx:]
 
     def _push_active_formatting_marker(self) -> None:
         self._active_formatting.append(_ACTIVE_FORMATTING_MARKER)
