@@ -6,6 +6,8 @@ from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from justhtml.core.text import unicode_scalar_text
+
 UrlFilter = Callable[[str, str, str], str | None]
 
 
@@ -26,10 +28,10 @@ class UrlProxy:
     param: str = "url"
 
     def __post_init__(self) -> None:
-        proxy_url = str(self.url).strip()
+        proxy_url = unicode_scalar_text(str(self.url).strip())
         if not proxy_url:
             raise ValueError("UrlProxy.url must be a non-empty string")
-        proxy_param = str(self.param)
+        proxy_param = unicode_scalar_text(str(self.param))
         if not proxy_param:
             raise ValueError("UrlProxy.param must be a non-empty string")
         from justhtml.sanitizer.url import _validate_proxy_url  # noqa: PLC0415

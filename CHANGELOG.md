@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Security
 
 - Buffer adjacent parser text chunks so text-node merging does not repeatedly copy accumulated content.
+- Reject additional noncanonical numeric hosts in URL allowlists and normalize proxy parameters before validating them.
 
 ## [3.21.0] - 2026-12-13
 

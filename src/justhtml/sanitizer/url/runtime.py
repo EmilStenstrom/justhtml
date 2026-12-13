@@ -31,7 +31,7 @@ _URL_PROXY_RULE = UrlRule(
 
 def _proxy_url_value(*, proxy: UrlProxy, value: str) -> str:
     sep = "&" if "?" in proxy.url else "?"
-    param = quote(unicode_scalar_text(proxy.param), safe="")
+    param = quote(proxy.param, safe="")
     target = quote(unicode_scalar_text(value), safe="")
     return f"{proxy.url}{sep}{param}={target}"
 
@@ -147,12 +147,17 @@ def _uses_canonical_ascii_url_host(host: str) -> bool:
 
 
 def _is_noncanonical_numeric_ipv4_host(host: str) -> bool:
-    labels = host.split(".")
+    # The browser removes one trailing dot before parsing an IPv4 address.
+    labels = host.removesuffix(".").split(".", 4)
     if not 1 <= len(labels) <= 4:
         return False
     if not all(_is_legacy_ipv4_number(label) for label in labels):
         return False
-    return not (len(labels) == 4 and all(_is_canonical_ipv4_decimal_label(label) for label in labels))
+    return not (
+        len(labels) == 4
+        and not host.endswith(".")
+        and all(_is_canonical_ipv4_decimal_label(label) for label in labels)
+    )
 
 
 def _is_canonical_ipv4_decimal_label(value: str) -> bool:
@@ -170,7 +175,8 @@ def _is_legacy_ipv4_number(value: str) -> bool:
     if not value:
         return False
     if value.lower().startswith("0x"):
-        return len(value) > 2 and all(ch in "0123456789abcdefABCDEF" for ch in value[2:])
+        # An empty hexadecimal digit sequence represents zero in the URL parser.
+        return all(ch in "0123456789abcdefABCDEF" for ch in value[2:])
     return value.isdecimal()
 
 

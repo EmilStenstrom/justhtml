@@ -207,6 +207,9 @@ class TestSanitizePlumbing(unittest.TestCase):
         assert _is_noncanonical_numeric_ipv4_host("1..2.3") is False
         assert _is_noncanonical_numeric_ipv4_host(".".join(["9" * 5000] * 4)) is True
         assert _is_legacy_ipv4_number("") is False
+        assert _is_legacy_ipv4_number("0x") is True
+        assert _is_noncanonical_numeric_ipv4_host("192.0.2.1.") is True
+        assert _is_noncanonical_numeric_ipv4_host("example.test.") is False
 
     def test_urlproxy_does_not_rewrite_safe_url_to_active_href(self) -> None:
         with self.assertRaises(ValueError):
@@ -232,6 +235,10 @@ class TestSanitizePlumbing(unittest.TestCase):
 
         out = JustHTML('<img src="https://example.com/x">', fragment=True, policy=policy).to_html(pretty=False)
         assert out == '<img src="/proxy?url%26next=https%3A%2F%2Fexample.com%2Fx">'
+
+    def test_urlproxy_checks_duplicate_parameters_after_unicode_normalization(self) -> None:
+        with self.assertRaisesRegex(ValueError, "must not already contain"):
+            UrlProxy(url="/proxy?%EF%BF%BD=existing", param="\ud800")
 
     def test_urlproxy_replaces_lone_surrogates_in_url_values(self) -> None:
         policy = SanitizationPolicy(
@@ -2642,6 +2649,7 @@ class TestSanitizeDom(unittest.TestCase):
             ("127.0.0.1", "https://0177.0.0.1/x"),
             ("127.0.0.1", "https://0x7f.1/x"),
             ("127.0.0.1", "https://127.1/x"),
+            ("192.0.2.1.", "https://192.0.2.1./x"),
         )
 
         for allowed_host, value in cases:
