@@ -2134,6 +2134,22 @@ class TestParserAttributeProjection(_ParserEngineTestCase):
 
 
 class TestParserEngineInternals(_ParserEngineTestCase):
+    def test_parser_buffers_and_materializes_adjacent_text_chunks(self) -> None:
+        prefix = "notes " * 100
+        engine = ParseEngine("", fragment=True)
+        node = Text(prefix)
+        engine._extend_text(node, "one ")
+        engine._extend_text(node, "two")
+        assert node.data == prefix
+        assert engine._text_data(node) == prefix + "one two"
+        assert not engine._text_chunks
+
+        source = f"<p>{prefix}<!--first-->one <!--second-->two</p>"
+        paragraph = JustHTML(source, fragment=True, track_node_locations=True).query_one("p")
+        (text,) = paragraph.children
+        assert text.data == prefix + "one two"
+        assert text.origin_offset == len("<p>")
+
     def test_trailing_comment_placement_does_not_copy_preceding_comments(self) -> None:
         class NoTrailingSlice(str):
             __slots__ = ()
