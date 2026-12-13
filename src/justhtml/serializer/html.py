@@ -213,6 +213,9 @@ def _escape_js_string(value: str, *, quote: str = '"') -> str:
             out.append("\\u2028")
         elif ch == "\u2029":
             out.append("\\u2029")
+        elif "\ud800" <= ch <= "\udfff":
+            # Keep the JavaScript code unit without emitting non-UTF-8 source.
+            out.append(f"\\u{ord(ch):04x}")
         else:
             out.append(ch)
     return "".join(out)

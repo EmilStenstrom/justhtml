@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reject additional noncanonical numeric hosts in URL allowlists and normalize proxy parameters before validating them.
 - Keep projected raw text buffered while checking frameset eligibility.
 - Reject proxy endpoints with an empty fragment delimiter.
+- Escape surrogate code units in JavaScript string output so it can be encoded as UTF-8.
 
 ## [3.21.0] - 2026-12-13
 

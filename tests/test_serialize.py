@@ -1475,6 +1475,14 @@ class TestSerialize(unittest.TestCase):
         with self.assertRaises(ValueError):
             _JustHTML.escape_js_string("test", quote="x")
 
+    def test_javascript_string_escaping_preserves_surrogate_code_units(self):
+        source = "\ud800 words \ud83d\udcda"
+        assert _JustHTML.escape_js_string(source) == r"\ud800 words \ud83d\udcda"
+        doc = _JustHTML(f"<p>{source}</p>", fragment=True)
+        assert doc.to_html(pretty=False, context=HTMLContext.JS_STRING).encode("utf-8") == (
+            rb"\u003cp\u003e\ud800 words \ud83d\udcda\u003c/p\u003e"
+        )
+
     def test_escape_attr_value_invalid_quote(self):
         with self.assertRaises(ValueError):
             _JustHTML.escape_attr_value("test", quote="x")
