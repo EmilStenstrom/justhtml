@@ -752,6 +752,12 @@ _UNWRAP_BATCH_THRESHOLD = 32
 _TEXT_MERGE_THRESHOLD = 256
 
 
+@dataclass(slots=True)
+class _TextChunks:
+    parts: list[str]
+    length: int
+
+
 class _CountingStack(list[Node]):
     """The open-elements stack, adaptively tracking the names it holds.
 
@@ -1368,7 +1374,7 @@ class ParseEngine:
         self._nodes_to_drop: list[Element] = []
         self._nodes_to_unwrap: list[Element] = []
         self._template_modes: list[str] = []
-        self._text_chunks: dict[Text, list[str]] = {}
+        self._text_chunks: dict[Text, _TextChunks] = {}
         self._stack: _CountingStack
 
     @property
@@ -1731,7 +1737,7 @@ class ParseEngine:
 
         self._parse_range(0, self._length)
         for node, chunks in self._text_chunks.items():
-            node.data = "".join(chunks)
+            node.data = "".join(chunks.parts)
         self._text_chunks.clear()
         if self._eof_drop_mode or self._frameset_seen:
             self._finish_document_shell()
@@ -1748,8 +1754,25 @@ class ParseEngine:
     def _text_data(self, node: Text) -> str:
         chunks = self._text_chunks.pop(node, None)
         if chunks is not None:
-            node.data = "".join(chunks)
+            node.data = "".join(chunks.parts)
         return node.data or ""
+
+    def _text_length(self, node: Text) -> int:
+        chunks = self._text_chunks.get(node)
+        return chunks.length if chunks is not None else len(node.data or "")
+
+    def _text_has_nonspace_after(self, node: Text, offset: int) -> bool:
+        chunks = self._text_chunks.get(node)
+        if chunks is None:
+            return bool((node.data or "")[offset:].strip(_SPACE))
+        remaining = chunks.length - offset
+        for part in reversed(chunks.parts):
+            if remaining <= 0:
+                break
+            if part[-remaining:].strip(_SPACE):
+                return True
+            remaining -= len(part)
+        return False
 
     def _extend_text(self, node: Text, text: str) -> None:
         data = node.data or ""
@@ -1760,9 +1783,10 @@ class ParseEngine:
         # buffered parts when the parser needs the contents or returns the DOM.
         chunks = self._text_chunks.get(node)
         if chunks is None:
-            self._text_chunks[node] = [data, text]
+            self._text_chunks[node] = _TextChunks([data, text], len(data) + len(text))
         else:
-            chunks.append(text)
+            chunks.parts.append(text)
+            chunks.length += len(text)
 
     def _append(self, parent: Node, node: Node | Text) -> None:
         children: list[Any] = parent.children  # type: ignore[assignment]
@@ -5378,11 +5402,11 @@ class ParseEngine:
         if children and type(children[-1]) is Text:
             previous = children[-1]
             prefix = self._frameset_text_prefixes.get(previous, 0)
-            if parent is not self._head and self._text_data(previous)[prefix:].strip(_SPACE):
+            if parent is not self._head and self._text_has_nonspace_after(previous, prefix):
                 self._frameset_blocked = True
         self._append(parent, self._new_text(text, text_start))
         projected = cast("Text", children[-1])
-        self._frameset_text_prefixes[projected] = len(self._text_data(projected))
+        self._frameset_text_prefixes[projected] = self._text_length(projected)
         return pos
 
     def _parse_rcdata_element(
@@ -6696,7 +6720,7 @@ class ParseEngine:
             for child in children:
                 if type(child) is Text:
                     prefix = 0 if self._fragment else self._frameset_text_prefixes.get(child, 0)
-                    if self._text_data(child)[prefix:].strip(_SPACE):
+                    if self._text_has_nonspace_after(child, prefix):
                         return False
                     continue
                 namespace = getattr(child, "namespace", None)

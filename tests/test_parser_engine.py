@@ -2140,9 +2140,19 @@ class TestParserEngineInternals(_ParserEngineTestCase):
         node = Text(prefix)
         engine._extend_text(node, "one ")
         engine._extend_text(node, "two")
+        engine._extend_text(node, " \t")
         assert node.data == prefix
-        assert engine._text_data(node) == prefix + "one two"
+        assert engine._text_length(node) == len(prefix) + 9
+        assert engine._text_has_nonspace_after(node, len(prefix))
+        assert not engine._text_has_nonspace_after(node, len(prefix) + 7)
+        assert not engine._text_has_nonspace_after(node, len(prefix) + 9)
+        assert engine._text_data(node) == prefix + "one two \t"
         assert not engine._text_chunks
+
+        whitespace = Text(" " * len(prefix))
+        engine._extend_text(whitespace, "\t")
+        assert not engine._text_has_nonspace_after(whitespace, 0)
+        assert engine._text_length(whitespace) == len(prefix) + 1
 
         source = f"<p>{prefix}<!--first-->one <!--second-->two</p>"
         paragraph = JustHTML(source, fragment=True, track_node_locations=True).query_one("p")
