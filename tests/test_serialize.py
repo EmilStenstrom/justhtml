@@ -1490,6 +1490,9 @@ class TestSerialize(unittest.TestCase):
     def test_escape_url_value_empty(self):
         assert _JustHTML.escape_url_value("") == ""
 
+    def test_escape_url_value_uses_unicode_scalar_values(self):
+        assert _JustHTML.escape_url_value("/\ud800/\ud83d\udcda") == "/%EF%BF%BD/%F0%9F%93%9A"
+
     def test_pretty_nested_inline_markup_scales_linearly(self):
         assert_scales_linearly(
             lambda size: _JustHTML("<span>" * size + "x", sanitize=False).root,

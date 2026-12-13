@@ -1,8 +1,19 @@
 from __future__ import annotations
 
+import re
 import string
 
 _ASCII_LOWER_TABLE = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+_SURROGATE_RUN = re.compile(r"[\ud800-\udfff]+")
+
+
+def unicode_scalar_text(text: str) -> str:
+    """Combine surrogate pairs and replace lone surrogate code units."""
+    if text.isascii():
+        return text
+    return _SURROGATE_RUN.sub(
+        lambda match: match[0].encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace"), text
+    )
 
 
 def ascii_lower(text: str) -> str:

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from justhtml.core.constants import HTML_SPACE_CHARACTERS
+from justhtml.core.text import unicode_scalar_text
 from justhtml.dom import Element, _to_text_collect
 from justhtml.serializer.html import _node_to_html_compact
 
@@ -158,7 +159,7 @@ def _markdown_link_destination(url: str) -> str:
     `[text](<https://example.com/a(b)c>)`
     """
 
-    u = (url or "").strip()
+    u = unicode_scalar_text((url or "").strip())
     if not u:
         return ""
 

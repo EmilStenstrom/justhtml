@@ -959,6 +959,11 @@ class TestNode(unittest.TestCase):
         doc = JustHTML("<p><a href='https://e.com/a b'>x</a></p>")
         assert doc.to_markdown() == "[x](<https://e.com/a%20b>)"
 
+    def test_to_markdown_link_destination_replaces_lone_surrogates(self):
+        doc = JustHTML('<p><a href="/caf\ud800 notes">notes</a></p>', fragment=True)
+        assert doc.to_markdown() == "[notes](</caf%EF%BF%BD%20notes>)"
+        assert _markdown_link_destination("/caf\ud800") == "/caf\ufffd"
+
     def test_to_markdown_in_link_br_and_paragraph_spacing(self):
         a = Node("a", attrs={"href": "https://e.com"})
         a.append_child(Text("A"))

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use indexed scope checks when recovering list and definition-list items.
 - Avoid repeatedly copying source text when placing comments after the document body.
 - Neutralize raw-text closing tags across DOM node boundaries in compact and pretty HTML output.
+- Replace lone Unicode surrogates in Markdown destinations and percent-encoded URLs to avoid encoding errors.
 
 ## [3.20.0] - 2026-12-13
 

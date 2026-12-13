@@ -19,6 +19,7 @@ from justhtml.core.constants import (
     WHITESPACE_PRESERVING_ELEMENTS,
 )
 from justhtml.core.rawtext import neutralize_rawtext_end_tag_sequences
+from justhtml.core.text import unicode_scalar_text
 from justhtml.core.whitespace import split_html_whitespace
 
 if TYPE_CHECKING:
@@ -212,7 +213,7 @@ def _escape_url_value(value: str) -> str:
     # location.href). Callers embedding the result directly into an HTML
     # attribute must still HTML-escape it, same as any other attribute value;
     # see _escape_url_value_for_html_attr for that case.
-    return url_quote(value, safe="/:@?&=#+-._~")
+    return url_quote(unicode_scalar_text(value), safe="/:@?&=#+-._~")
 
 
 def _escape_url_value_for_html_attr(value: str) -> str:

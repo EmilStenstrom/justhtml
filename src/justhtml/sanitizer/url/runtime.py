@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qsl, quote, urlsplit
 
 from justhtml.core.constants import HTML_SPACE_CHARACTERS
+from justhtml.core.text import unicode_scalar_text
 from justhtml.core.whitespace import split_html_whitespace
 
 from . import policy as _url_policy
@@ -30,7 +31,9 @@ _URL_PROXY_RULE = UrlRule(
 
 def _proxy_url_value(*, proxy: UrlProxy, value: str) -> str:
     sep = "&" if "?" in proxy.url else "?"
-    return f"{proxy.url}{sep}{quote(proxy.param, safe='')}={quote(value, safe='')}"
+    param = quote(unicode_scalar_text(proxy.param), safe="")
+    target = quote(unicode_scalar_text(value), safe="")
+    return f"{proxy.url}{sep}{param}={target}"
 
 
 _URL_NORMALIZE_STRIP_TABLE = {i: None for i in range(0x21)}

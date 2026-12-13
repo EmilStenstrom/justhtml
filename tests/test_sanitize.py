@@ -233,6 +233,18 @@ class TestSanitizePlumbing(unittest.TestCase):
         out = JustHTML('<img src="https://example.com/x">', fragment=True, policy=policy).to_html(pretty=False)
         assert out == '<img src="/proxy?url%26next=https%3A%2F%2Fexample.com%2Fx">'
 
+    def test_urlproxy_replaces_lone_surrogates_in_url_values(self) -> None:
+        policy = SanitizationPolicy(
+            allowed_tags=["img"],
+            allowed_attributes={"img": ["src"]},
+            url_policy=UrlPolicy(
+                proxy=UrlProxy(url="/proxy"),
+                allow_rules={("img", "src"): UrlRule(handling="proxy")},
+            ),
+        )
+        out = JustHTML('<img src="/caf\ud800">', fragment=True, policy=policy).to_html(pretty=False)
+        assert out == '<img src="/proxy?url=%2Fcaf%EF%BF%BD">'
+
     def test_urlrule_and_policy_normalize_inputs(self) -> None:
         rule = UrlRule(allowed_schemes=["https"], allowed_hosts=["example.com"])
         assert isinstance(rule.allowed_schemes, set)
