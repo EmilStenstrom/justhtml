@@ -203,6 +203,7 @@ _GENERAL_END_TAG_BOUNDARIES = frozenset(SPECIAL_ELEMENTS) | _BUTTON_SCOPE_BOUNDA
 _TABLE_SECTION_TAGS = {"tbody", "thead", "tfoot"}
 _TABLE_CELL_TAGS = {"td", "th"}
 _TABLE_CELL_OR_TABLE_TAGS = _TABLE_CELL_TAGS | _TABLE_CONTEXT_BOUNDARIES
+_TABLE_SECTION_RECOVERY_TAGS = _TABLE_SECTION_TAGS | _TABLE_CELL_OR_TABLE_TAGS | {"tr"}
 _TABLE_END_SCOPE_BOUNDARIES = _TABLE_CONTEXT_BOUNDARIES | {"template"}
 _TABLE_SCOPED_END_TAGS = {"caption", "table", "tbody", "td", "tfoot", "th", "thead", "tr"}
 _TABLE_FOSTER_TARGETS = {"table", "tbody", "tfoot", "thead", "tr"}
@@ -5002,34 +5003,28 @@ class ParseEngine:
 
     def _close_open_template_table_section(self) -> bool:
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):
-            node_name = stack[idx].name
-            if node_name in _TABLE_SECTION_TAGS:
-                self._mark_active_formatting_dirty()
-                del stack[idx:]
-                return True
-            if node_name == "template":  # pragma: no branch - template scope terminates the scan
-                return False
-        return False  # pragma: no cover - template scope always terminates the scan
+        idx = stack.last_index_of_any(_TABLE_SECTION_TAGS)
+        boundary = stack.last_index_of("template")
+        if idx is None or (boundary is not None and idx < boundary):
+            return False
+        self._mark_active_formatting_dirty()
+        del stack[idx:]
+        return True
 
     def _close_template_cell(self, name: str | None = None) -> bool:
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):
-            node_name = stack[idx].name
-            if node_name in _TABLE_CELL_TAGS:
-                # A </td>/</th> end tag only closes the matching cell type; a
-                # mismatched end tag (e.g. </th> for an open <td>) is left for
-                # the generic handling, which ignores it.
-                if name is not None and node_name != name:
-                    return False
-                self._mark_active_formatting_dirty()
-                self._clear_active_formatting_to_marker()
-                del stack[idx:]
-                self._set_current_template_mode(_TEMPLATE_MODE_ROW)
-                return True
-            if node_name == "template":
-                return False
-        return False
+        idx = stack.last_index_of_any(_TABLE_CELL_TAGS)
+        boundary = stack.last_index_of("template")
+        if idx is None or (boundary is not None and idx < boundary):
+            return False
+        # An explicit cell end tag closes only the innermost matching cell.
+        if name is not None and stack[idx].name != name:
+            return False
+        self._mark_active_formatting_dirty()
+        self._clear_active_formatting_to_marker()
+        del stack[idx:]
+        self._set_current_template_mode(_TEMPLATE_MODE_ROW)
+        return True
 
     def _close_until(self, name: str) -> None:
         idx = self._find_open_index(name)
@@ -5045,24 +5040,18 @@ class ParseEngine:
 
     def _close_until_before_boundary(self, name: str, boundaries: frozenset[str]) -> bool:
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):
-            node = stack[idx]
-            node_name = getattr(node, "name", None)
-            if node_name == name:
-                if (
-                    self._fragment_context_node is not None and stack[idx] is self._fragment_context_node
-                ):  # pragma: no branch - opposite edge requires invalid parser state
-                    return False  # pragma: no cover - unreachable after parser-state guards
-                self._mark_active_formatting_dirty()
-                del stack[idx:]
-                return True
-            # Scope boundaries are HTML elements. A foreign element that merely
-            # shares a name with a boundary (e.g. an SVG or MathML "td") must not
-            # stop the scan; callers guard this walk with an in-scope check that
-            # already accounts for foreign integration points.
-            if getattr(node, "namespace", None) in {None, "html", _PARSER_ONLY_NAMESPACE} and node_name in boundaries:
+        idx = stack.last_index_of(name)
+        if idx is None or idx < stack.last_html_index_of_any(boundaries):
+            return False
+        if self._parser_only_template_depth and "template" in boundaries:
+            template = self._open_parser_only_template_index()
+            if template is not None and idx < template:
                 return False
-        return False
+        if stack[idx] is self._fragment_context_node:  # pragma: no branch - callers exclude the fragment context
+            return False  # pragma: no cover - unreachable after parser-state guards
+        self._mark_active_formatting_dirty()
+        del stack[idx:]
+        return True
 
     def _generate_implied_end_tags(self, exclude: str | None = None) -> None:
         stack = self._stack
@@ -5215,15 +5204,10 @@ class ParseEngine:
 
     def _close_stray_table_content_to_section(self) -> None:
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):
-            name = getattr(stack[idx], "name", None)
-            if name in _TABLE_SECTION_TAGS:
-                if len(stack) > idx + 1:
-                    self._mark_active_formatting_dirty()
-                    del stack[idx + 1 :]
-                return
-            if name == "table" or name in _TABLE_CELL_TAGS or name == "tr":
-                return
+        idx = stack.last_index_of_any(_TABLE_SECTION_RECOVERY_TAGS)
+        if idx is not None and stack[idx].name in _TABLE_SECTION_TAGS and len(stack) > idx + 1:
+            self._mark_active_formatting_dirty()
+            del stack[idx + 1 :]
 
     def _close_table_cell(self) -> None:
         stack = self._stack

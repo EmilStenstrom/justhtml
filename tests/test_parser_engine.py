@@ -2142,6 +2142,22 @@ class TestParserEngineInternals(_ParserEngineTestCase):
         engine._stack = stack
         engine._close_table_cell()
         assert engine._find_open_table_scoped_end_index("table") is None
+        assert not engine._close_until_before_boundary("tr", _TABLE_CONTEXT_BOUNDARIES)
+        assert not engine._close_open_template_table_section()
+        assert not engine._close_template_cell()
+        engine._close_stray_table_content_to_section()
+
+    def test_table_recovery_respects_parser_only_template_boundary(self) -> None:
+        engine = ParseEngine("", fragment=True)
+        root = DocumentFragment()
+        outer_row = Element("tr", {}, "html")
+        inner_row = Element("tr", {}, "html")
+        engine._stack = _CountingStack([root, outer_row])
+        engine._start_parser_only_template()
+        assert not engine._close_until_before_boundary("tr", frozenset({"template"}))
+        engine._stack.append(inner_row)
+        assert engine._close_until_before_boundary("tr", frozenset({"template"}))
+        assert engine._stack[1] is outer_row
 
     def test_table_end_scope_keeps_html_table_and_template_boundaries(self) -> None:
         engine = ParseEngine("", fragment=True)
