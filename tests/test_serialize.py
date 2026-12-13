@@ -755,6 +755,21 @@ class TestSerialize(unittest.TestCase):
 
                 assert element.to_html(pretty=False) == f"<{name}>&lt;b&gt;markup&lt;/b&gt; &amp;amp;</{name}>"
 
+    def test_raw_text_serialization_checks_the_whole_element_content(self) -> None:
+        for name in ("style", "script", "iframe"):
+            element = Node(name)
+            element.append_child(Text("before </"))
+            element.append_child(Text(f"{name}> after"))
+            for pretty in (False, True):
+                assert element.to_html(pretty=pretty) == f"<{name}>before &lt;/{name}> after</{name}>"
+
+        outer = Node("style")
+        inner = Node("style")
+        inner.append_child(Text("a { color: red }"))
+        outer.append_child(inner)
+        for pretty in (False, True):
+            assert outer.to_html(pretty=pretty) == "<style><style>a { color: red }&lt;/style></style>"
+
     def test_programmatic_style_text_breakout_is_neutralized(self) -> None:
         root = Node("div")
         style = Node("style")

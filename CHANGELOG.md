@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Track the nearest open HTML element directly during foreign-content recovery.
 - Use indexed scope checks when recovering list and definition-list items.
 - Avoid repeatedly copying source text when placing comments after the document body.
+- Neutralize raw-text closing tags across DOM node boundaries in compact and pretty HTML output.
 
 ## [3.20.0] - 2026-12-13
 

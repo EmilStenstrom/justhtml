@@ -34,6 +34,7 @@ _FORMATTING_WHITESPACE_RE = re.compile(r"[\t\n\f\r]")
 _LITERAL_TEXT_SERIALIZATION_ELEMENTS = frozenset(
     {"iframe", "noembed", "noframes", "plaintext", "script", "style", "xmp"}
 )
+_NEUTRALIZED_RAWTEXT_ELEMENTS = _LITERAL_TEXT_SERIALIZATION_ELEMENTS - {"plaintext"}
 _SERIALIZABLE_TAG_NAME_RE = re.compile(r"^[A-Za-z][^\t\n\f\r />]*$")
 _SERIALIZABLE_ATTR_NAME_RE = re.compile(r"^[^\t\n\f\r />=]+$")
 _BOOLEAN_ATTRIBUTES = {
@@ -364,6 +365,8 @@ def _node_to_html_compact(
     append = parts.append
     stack: list[Any] = [node]
     _end = object()
+    _rawtext_end = object()
+    in_rawtext = False
     stack_append = stack.append
     stack_pop = stack.pop
 
@@ -377,8 +380,14 @@ def _node_to_html_compact(
 
     while stack:
         item = stack_pop()
-        if type(item) is tuple and item and item[0] is _end:
-            append("</" + item[1] + ">")
+        if type(item) is tuple:
+            if item[0] is _end:
+                append("</" + item[1] + ">")
+            else:
+                _, start, rawtext_tag = item
+                content = "".join(parts[start:])
+                parts[start:] = [_neutralize_rawtext_end_tag_sequences(content, rawtext_tag)]
+                in_rawtext = False
             continue
 
         name: str = item.name
@@ -432,6 +441,15 @@ def _node_to_html_compact(
         # left-to-right.
         stack_append((_end, name))
         if children:
+            if (
+                not in_rawtext
+                and item.namespace == "html"
+                and (rawtext_tag := name.lower()) in _NEUTRALIZED_RAWTEXT_ELEMENTS
+            ):
+                # Check the emitted content as one unit. Individual children
+                # may each contain only part of a raw-text closing tag.
+                stack_append((_rawtext_end, len(parts), rawtext_tag))
+                in_rawtext = True
             for child in reversed(children):
                 if child is not None:  # pragma: no branch
                     stack_append(child)
@@ -918,6 +936,10 @@ def _node_to_html(node: Any, indent: int = 0, indent_size: int = 2, *, in_pre: b
 
             if not children:
                 results.append(f"{prefix}{open_tag}{close_tag}")
+                continue
+
+            if current.namespace == "html" and name.lower() in _NEUTRALIZED_RAWTEXT_ELEMENTS:
+                results.append(prefix + _node_to_html_compact(current))
                 continue
 
             if not content_pre:
