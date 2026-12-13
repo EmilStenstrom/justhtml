@@ -197,6 +197,7 @@ _COMPILED_SIMPLE_END_EXCLUSIONS = (
 _HTML_VOID_ELEMENTS = VOID_ELEMENTS | {"basefont", "bgsound", "frame", "keygen"}
 _DEFINITION_SCOPE_BOUNDARIES = frozenset(DEFINITION_SCOPE_TERMINATORS)
 _LIST_ITEM_SCOPE_BOUNDARIES = frozenset(LIST_ITEM_SCOPE_TERMINATORS)
+_LIST_ITEM_START_BOUNDARIES = frozenset(SPECIAL_ELEMENTS) - {"address", "div", "p"}
 _PRE_LINEFEED_IGNORING_TAGS = {"listing", "pre"}
 _TABLE_CONTEXT_BOUNDARIES = frozenset({"table"})
 _GENERAL_END_TAG_BOUNDARIES = frozenset(SPECIAL_ELEMENTS) | _BUTTON_SCOPE_BOUNDARIES | _TABLE_CONTEXT_BOUNDARIES
@@ -5071,19 +5072,13 @@ class ParseEngine:
             break
 
     def _close_open_item_for_start(self, names: tuple[str, ...]) -> None:
-        if all(self._find_open_index(name) is None for name in names):
-            return
         stack = self._stack
-        for idx in range(len(stack) - 1, 0, -1):  # pragma: no branch - an open item or special boundary ends the scan
-            node = stack[idx]
-            node_name = getattr(node, "name", None)
-            if node_name in names:
-                self._generate_implied_end_tags(node_name)
-                self._mark_active_formatting_dirty()
-                del stack[idx:]
-                return
-            if self._is_special_node(node) and node_name not in {"address", "div", "p"}:
-                return
+        idx = stack.last_index_of_any(names)
+        if idx is None or idx < stack.last_html_index_of_any(_LIST_ITEM_START_BOUNDARIES):
+            return
+        self._generate_implied_end_tags(stack[idx].name)
+        self._mark_active_formatting_dirty()
+        del stack[idx:]
 
     def _repair_stack_for_start(self, name: str) -> None:
         if (

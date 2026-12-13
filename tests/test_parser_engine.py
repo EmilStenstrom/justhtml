@@ -2134,6 +2134,21 @@ class TestParserAttributeProjection(_ParserEngineTestCase):
 
 
 class TestParserEngineInternals(_ParserEngineTestCase):
+    def test_list_item_start_scope_respects_html_boundaries_at_any_depth(self) -> None:
+        engine = ParseEngine("", fragment=True)
+        for depth in (0, _STACK_COUNT_THRESHOLD):
+            root = DocumentFragment()
+            for name, targets in (("li", ("li",)), ("dt", ("dd", "dt"))):
+                item = Element(name, {}, "html")
+                prefix = [root, item, *[Element("div", {}, "html") for _ in range(depth)]]
+                boundary = Element("section", {}, "html")
+                engine._stack = _CountingStack([*prefix, boundary])
+                engine._close_open_item_for_start(targets)
+                assert engine._stack == [*prefix, boundary]
+                engine._stack = _CountingStack([*prefix, Element("section", {}, "svg")])
+                engine._close_open_item_for_start(targets)
+                assert engine._stack == [root]
+
     def test_special_end_scope_ignores_foreign_namesakes_of_html_boundaries(self) -> None:
         engine = ParseEngine("", fragment=True)
         for depth in (0, _STACK_COUNT_THRESHOLD):
