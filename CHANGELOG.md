@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.21.0] - 2026-12-13
+
 ### Security
 
 - Use indexed table scope lookups to keep end-tag processing bounded on deep HTML trees.
