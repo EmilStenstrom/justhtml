@@ -3609,12 +3609,18 @@ class ParseEngine:
                     or _SERIALIZABLE_ATTR_NAME_RE.fullmatch(key) is not None
                     or ("\ufffd" in key and _SERIALIZABLE_ATTR_NAME_RE.fullmatch(key) is not None)
                 }
-            if in_foreign_context and name in {"head", "body"}:
-                self._namespace_for_raw_start(name, attrs)
-                if name == "body" and isinstance(self._body, Element):
-                    for attr_name, attr_value in attrs.items():
-                        self._body.attrs.setdefault(attr_name, attr_value)
-                return pos
+        if in_foreign_context and name in {"head", "body"}:
+            # Both break out of foreign content, and "in body" never inserts
+            # them: a head start tag is ignored, and a body start tag only adds
+            # its attributes to the body and sets frameset-ok to "not ok".
+            self._namespace_for_raw_start(name, attrs)
+            if name == "body" and not self._fragment and not self._template_modes and isinstance(self._body, Element):
+                if not raw_mode:
+                    attrs = self._sanitize_parsed_attrs(action, attrs) if action is not None and action.allowed else {}
+                for attr_name, attr_value in attrs.items():
+                    self._body.attrs.setdefault(attr_name, attr_value)
+                self._body_explicit = True
+            return pos
         tag_end = pos
         allowed = raw_mode or (action is not None and action.allowed)
         in_template_content = bool(self._template_modes)
