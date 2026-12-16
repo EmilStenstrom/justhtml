@@ -260,3 +260,31 @@ unexpected-null-character
 |   <head>
 |   <frameset>
 |     <frame>
+
+#data
+<!doctype html><math><body><frameset>
+#errors
+(1,27): unexpected-html-element-in-foreign-content
+(1,27): unexpected-start-tag
+(1,37): unexpected-start-tag-ignored
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     <math math>
+
+#data
+<!doctype html><svg><desc><body class="x"><frameset>
+#errors
+(1,42): unexpected-start-tag
+(1,52): unexpected-start-tag-ignored
+(1,52): expected-closing-tag-but-got-eof
+#document
+| <!DOCTYPE html>
+| <html>
+|   <head>
+|   <body>
+|     class="x"
+|     <svg svg>
+|       <svg desc>

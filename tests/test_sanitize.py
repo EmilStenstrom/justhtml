@@ -4558,6 +4558,12 @@ class TestSanitizeUnsafe(unittest.TestCase):
 
         assert out == '<p><img src="x"></p>'
 
+    def test_sanitize_foreign_body_start_tag_merges_into_body(self) -> None:
+        source = '<svg><body class="c" onload="x">t'
+        for transforms in (None, [Sanitize()]):
+            out = JustHTML(source, sanitize=transforms is None, transforms=transforms).to_html(pretty=False)
+            assert out == '<html><head></head><body class="c">t</body></html>'
+
     def test_sanitize_disallowed_template_preserves_colgroup_mode_content(self) -> None:
         policy = SanitizationPolicy(
             allowed_tags={"col", "colgroup", "table"},
