@@ -549,6 +549,18 @@ class TestNthChild(SelectorTestCase):
         assert len(result) == 3  # First 3
 
 
+class TestNthLastChild(SelectorTestCase):
+    """Test :nth-last-child() pseudo-class."""
+
+    def test_nth_last_child(self):
+        doc = JustHTML("<ul><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li></ul>")
+        items = doc.query("li")
+        assert doc.query("li:nth-last-child(1)") == [items[4]]
+        assert doc.query("li:nth-last-child(odd)") == [items[0], items[2], items[4]]
+        assert doc.query("li:nth-last-child(-n+2)") == [items[3], items[4]]
+        assert doc.query("li:nth-last-child(invalid)") == []
+
+
 class TestNot(SelectorTestCase):
     """Test :not() pseudo-class."""
 
@@ -668,6 +680,23 @@ class TestNthOfType(SelectorTestCase):
     def test_nth_of_type_odd(self):
         result = query(self.get_sibling_doc(), "p:nth-of-type(odd)")
         assert len(result) == 2
+
+
+class TestNthLastOfType(SelectorTestCase):
+    """Test :nth-last-of-type() pseudo-class."""
+
+    def test_nth_last_of_type(self):
+        result = query(self.get_sibling_doc(), "p:nth-last-of-type(1)")
+        assert len(result) == 1
+        assert "fourth" in result[0].attrs.get("class", "")
+
+    def test_nth_last_of_type_skips_other_types(self):
+        result = query(self.get_sibling_doc(), "p:nth-last-of-type(2)")
+        assert len(result) == 1
+        assert "third" in result[0].attrs.get("class", "")
+
+    def test_nth_last_of_type_invalid(self):
+        assert query(self.get_sibling_doc(), "p:nth-last-of-type(invalid)") == []
 
 
 class TestOnlyOfType(SelectorTestCase):
