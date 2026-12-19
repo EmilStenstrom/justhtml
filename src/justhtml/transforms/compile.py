@@ -1334,7 +1334,7 @@ def compile_transforms(
     selector_limits = _selector_limits or _selector_limits_from_flattened(flattened)
 
     def _parse_selector(selector: str) -> ParsedSelector:
-        return parse_selector(selector, limits=selector_limits)
+        return parse_selector(selector, limits=selector_limits, validate_pseudos=True)
 
     top_level_stages = _split_into_top_level_stages(transforms)
     if top_level_stages:

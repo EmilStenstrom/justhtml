@@ -98,8 +98,8 @@ doc.query("h1 ~ p")         # All paragraphs after h1
 | `:nth-last-of-type(n)` | Nth of its type from end |
 
 The four `:nth-*` selectors accept integers, `odd`, `even`, and `An+B` formulas.
-Invalid formulas and the unsupported `of <selector>` clause match no elements.
-An empty result does not establish that a selector is valid.
+In direct queries, invalid formulas and the unsupported `of <selector>` clause match no elements.
+[Transform selectors](transforms.md#validation) raise `SelectorError` for these expressions during compilation.
 
 ```python
 doc.query("li:first-child")       # First list item

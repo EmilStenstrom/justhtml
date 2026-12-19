@@ -171,6 +171,31 @@ class TestTransforms(unittest.TestCase):
         with self.assertRaises(SelectorError):
             JustHTML("<p>Hello</p>", transforms=[SetAttrs("div[invalid", id="x")])
 
+    def test_transform_pseudos_are_validated_before_matching(self) -> None:
+        for selector in (
+            "p:nth-child",
+            "p:nth-last-child(1 of p)",
+            "p:nth-of-type()",
+            "p:nth-last-of-type(invalid)",
+            "p:not(:nth-child(bad))",
+            "div, p:unknown",
+            "p:not()",
+            "p:contains",
+            "p:first-child(2)",
+        ):
+            with self.subTest(selector=selector), self.assertRaises(SelectorError):
+                JustHTML("", fragment=True, transforms=[Drop(selector)])
+
+    def test_transform_validation_is_independent_of_query_cache(self) -> None:
+        doc = JustHTML("<p>x</p>", fragment=True)
+        selector = "p:nth-child(bad)"
+        assert doc.query(selector) == []
+        with self.assertRaisesRegex(SelectorError, "Invalid positional formula"):
+            compile_transforms([SetAttrs(selector, id="x")])
+        assert doc.query(selector) == []
+        doc = JustHTML("<p>x</p><p>y</p>", fragment=True, transforms=[Drop("p:not(:nth-last-child(1)):first-child")])
+        assert doc.to_html(pretty=False) == "<p>y</p>"
+
     def test_sanitize_policy_selector_limits_allow_larger_transform_selectors(self) -> None:
         selector = "." + "a" * 8_192
         policy = SanitizationPolicy(

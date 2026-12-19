@@ -444,10 +444,66 @@ def _selector_signature(selector: Any) -> tuple[Any, ...] | None:
 ParsedSelector = ComplexSelector | SelectorList
 
 
+def _parse_nth_formula(expr: str | None) -> tuple[int, int] | None:
+    if not expr:
+        return None
+
+    expr = expr.strip(HTML_SPACE_CHARACTERS).lower()
+
+    if expr == "odd":
+        return (2, 1)  # 2n+1
+    if expr == "even":
+        return (2, 0)  # 2n
+
+    match = _NTH_EXPRESSION_RE.fullmatch(expr)
+    if match is None:
+        return None
+    coefficient, sign, offset, integer = match.groups()
+    try:
+        if integer is not None:
+            return (0, int(integer))
+        if coefficient in {"", "+"}:
+            a = 1
+        elif coefficient == "-":
+            a = -1
+        else:
+            a = int(coefficient)
+        b = int(offset) if offset is not None else 0
+    except ValueError:
+        # Python may limit the number of digits accepted by int().
+        return None
+    return (a, -b if sign == "-" else b)
+
+
+def _validate_transform_pseudo(name: str, arg: str | None, *, functional: bool) -> None:
+    # Transform configuration must be valid even when no node matches the selector.
+    if name in {"nth-child", "nth-last-child", "nth-of-type", "nth-last-of-type"}:
+        if _parse_nth_formula(arg) is None:
+            raise SelectorError(f"Invalid positional formula for :{name}()")
+    elif name in {"not", "contains"}:
+        if not arg:
+            raise SelectorError(f":{name}() requires an argument")
+    elif name in {
+        "first-child",
+        "last-child",
+        "only-child",
+        "first-of-type",
+        "last-of-type",
+        "only-of-type",
+        "root",
+        "empty",
+        "comment",
+    }:
+        if functional:
+            raise SelectorError(f":{name} does not accept arguments")
+    else:
+        raise SelectorError(f"Unsupported pseudo-class: :{name}")
+
+
 class SelectorParser:
     """Parses a list of tokens into a selector AST."""
 
-    __slots__ = ("limits", "parse_depth", "pos", "tokens")
+    __slots__ = ("limits", "parse_depth", "pos", "tokens", "validate_pseudos")
 
     limits: SelectorLimits
     tokens: list[Token]
@@ -460,7 +516,9 @@ class SelectorParser:
         *,
         limits: SelectorLimits = DEFAULT_SELECTOR_LIMITS,
         parse_depth: int = 0,
+        validate_pseudos: bool = False,
     ) -> None:
+        self.validate_pseudos = validate_pseudos
         self.limits = limits
         self.tokens = tokens
         self.pos = 0
@@ -602,23 +660,23 @@ class SelectorParser:
         """Parse a pseudo-class selector like :first-child or :not(selector)."""
         self._expect(TokenType.COLON)
         name = self._expect(TokenType.TAG).value
-        name = name.lower() if name else name
-
-        # Functional pseudo-class
-        if self._peek().type == TokenType.PAREN_OPEN:
+        name = (name or "").lower()
+        functional = self._peek().type == TokenType.PAREN_OPEN
+        arg: str | None = None
+        if functional:
             self._advance()
-            arg: str | None = None
             if self._peek().type == TokenType.STRING:
                 arg = self._advance().value
             self._expect(TokenType.PAREN_CLOSE)
-            parsed_arg = (
-                _parse_selector(arg, limits=self.limits, parse_depth=self.parse_depth + 1)
-                if name == "not" and arg
-                else None
-            )
-            return SimpleSelector(SimpleSelector.TYPE_PSEUDO, name=name, arg=arg, parsed_arg=parsed_arg)
 
-        return SimpleSelector(SimpleSelector.TYPE_PSEUDO, name=name)
+        if self.validate_pseudos:
+            _validate_transform_pseudo(name, arg, functional=functional)
+        parsed_arg = None
+        if name == "not" and arg:
+            parsed_arg = _parse_selector(
+                arg, limits=self.limits, parse_depth=self.parse_depth + 1, validate_pseudos=self.validate_pseudos
+            )
+        return SimpleSelector(SimpleSelector.TYPE_PSEUDO, name=name, arg=arg, parsed_arg=parsed_arg)
 
 
 @dataclass(slots=True)
@@ -1261,39 +1319,9 @@ class SelectorMatcher:
         if expr in self._context.nth_expression_cache:
             return self._context.nth_expression_cache[expr]
 
-        parsed = self._parse_nth_expression_uncached(expr)
+        parsed = _parse_nth_formula(expr)
         self._context.nth_expression_cache[expr] = parsed
         return parsed
-
-    def _parse_nth_expression_uncached(self, expr: str | None) -> tuple[int, int] | None:
-        if not expr:
-            return None
-
-        expr = expr.strip(HTML_SPACE_CHARACTERS).lower()
-
-        if expr == "odd":
-            return (2, 1)  # 2n+1
-        if expr == "even":
-            return (2, 0)  # 2n
-
-        match = _NTH_EXPRESSION_RE.fullmatch(expr)
-        if match is None:
-            return None
-        coefficient, sign, offset, integer = match.groups()
-        try:
-            if integer is not None:
-                return (0, int(integer))
-            if coefficient in {"", "+"}:
-                a = 1
-            elif coefficient == "-":
-                a = -1
-            else:
-                a = int(coefficient)
-            b = int(offset) if offset is not None else 0
-        except ValueError:
-            # Python may limit the number of digits accepted by int().
-            return None
-        return (a, -b if sign == "-" else b)
 
     def _matches_nth(self, index: int, a: int, b: int) -> bool:
         """Check if 1-based index matches An+B formula."""
@@ -1349,6 +1377,7 @@ def parse_selector(
     selector_string: str,
     *,
     limits: SelectorLimits = DEFAULT_SELECTOR_LIMITS,
+    validate_pseudos: bool = False,
 ) -> ParsedSelector:
     """Parse a CSS selector string into an AST.
 
@@ -1362,26 +1391,29 @@ def parse_selector(
         raise SelectorError("Selector is too long")
 
     if limits == DEFAULT_SELECTOR_LIMITS:
-        return _parse_selector_cached(selector)
-    return _parse_selector(selector, limits=limits, parse_depth=0)
+        return _parse_selector_cached(selector, validate_pseudos)
+    return _parse_selector(selector, limits=limits, parse_depth=0, validate_pseudos=validate_pseudos)
 
 
 @lru_cache(maxsize=512)
-def _parse_selector_cached(selector_string: str) -> ParsedSelector:
-    return _parse_selector(selector_string, limits=DEFAULT_SELECTOR_LIMITS, parse_depth=0)
+def _parse_selector_cached(selector_string: str, validate_pseudos: bool = False) -> ParsedSelector:
+    return _parse_selector(
+        selector_string, limits=DEFAULT_SELECTOR_LIMITS, parse_depth=0, validate_pseudos=validate_pseudos
+    )
 
 
 def _parse_selector(
     selector_string: str,
     *,
     limits: SelectorLimits = DEFAULT_SELECTOR_LIMITS,
+    validate_pseudos: bool = False,
     parse_depth: int,
 ) -> ParsedSelector:
     if parse_depth > limits.max_parse_depth:
         raise SelectorError("Selector nesting is too deep")
     tokenizer = SelectorTokenizer(selector_string)
     tokens = tokenizer.tokenize()
-    parser = SelectorParser(tokens, limits=limits, parse_depth=parse_depth)
+    parser = SelectorParser(tokens, limits=limits, parse_depth=parse_depth, validate_pseudos=validate_pseudos)
     return parser.parse()
 
 

@@ -174,7 +174,9 @@ Transforms are optional; omitting `transforms` keeps constructor behavior unchan
 ## Validation
 
 Transform selectors are validated during construction.
-Invalid selectors raise `SelectorError` early, before the document is exposed.
+Unsupported pseudo-classes and malformed arguments raise `SelectorError` before
+any transform runs, even if the document has no matching elements. For example,
+`Drop("li:nth-child(bad)")` raises instead of silently keeping every list item.
 
 Selector parsing and matching have resource limits to bound work on complex selectors and large attribute or text values.
 

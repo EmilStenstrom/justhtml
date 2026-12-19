@@ -213,8 +213,9 @@ transform targeting.
 
 Promise:
 - Selectors are interpreted as data. Syntax and resource limit errors can
-  raise `SelectorError`. An invalid positional formula such as
-  `:nth-child(invalid)` matches no elements.
+  raise `SelectorError`. Direct queries match no elements for an invalid
+  positional formula such as `:nth-child(invalid)`. Transform compilation
+  rejects these formulas before any transform runs.
 - Selector parsing and matching have internal limits to reduce excessive work.
 - Selectors choose existing nodes; they do not by themselves make unsafe markup
   safe or unsafe.
