@@ -936,6 +936,9 @@ class SelectorMatcher:
         if name == "nth-child":
             return self._matches_nth_child(node, selector.arg)
 
+        if name == "nth-last-child":
+            return self._matches_nth_child(node, selector.arg, from_end=True)
+
         if name == "not":
             if not selector.arg:
                 return True
@@ -977,6 +980,9 @@ class SelectorMatcher:
 
         if name == "nth-of-type":
             return self._matches_nth_of_type(node, selector.arg)
+
+        if name == "nth-last-of-type":
+            return self._matches_nth_of_type(node, selector.arg, from_end=True)
 
         if name == "only-of-type":
             return self._is_first_of_type(node) and self._is_last_of_type(node)
@@ -1301,8 +1307,8 @@ class SelectorMatcher:
         # a < 0: need diff <= 0 and diff divisible by abs(a)
         return diff <= 0 and diff % a == 0
 
-    def _matches_nth_child(self, node: Any, arg: str | None) -> bool:
-        """Match :nth-child(An+B)."""
+    def _matches_nth_child(self, node: Any, arg: str | None, *, from_end: bool = False) -> bool:
+        """Match :nth-child(An+B), or :nth-last-child(An+B) counting from the last child."""
         parent = node.parent
         if not parent:
             return False
@@ -1313,10 +1319,14 @@ class SelectorMatcher:
         a, b = parsed
 
         index = self._element_index_map(parent).get(id(node))
-        return False if index is None else self._matches_nth(index, a, b)
+        if index is None:
+            return False
+        if from_end:
+            index = len(self._get_element_children(parent)) - index + 1
+        return self._matches_nth(index, a, b)
 
-    def _matches_nth_of_type(self, node: Any, arg: str | None) -> bool:
-        """Match :nth-of-type(An+B)."""
+    def _matches_nth_of_type(self, node: Any, arg: str | None, *, from_end: bool = False) -> bool:
+        """Match :nth-of-type(An+B), or :nth-last-of-type(An+B) counting from the last sibling of the type."""
         parent = node.parent
         if not parent:
             return False
@@ -1326,9 +1336,13 @@ class SelectorMatcher:
             return False
         a, b = parsed
 
-        _, _, type_index_by_node = self._type_position_data(parent)
+        _, last_by_type, type_index_by_node = self._type_position_data(parent)
         type_index = type_index_by_node.get(id(node))
-        return False if type_index is None else self._matches_nth(type_index, a, b)
+        if type_index is None:
+            return False
+        if from_end:
+            type_index = type_index_by_node[id(last_by_type[node.name.lower()])] - type_index + 1
+        return self._matches_nth(type_index, a, b)
 
 
 def parse_selector(

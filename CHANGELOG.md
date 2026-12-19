@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Merge a `<body>` start tag inside SVG or MathML into the existing body instead of inserting a nested `<body>` element when sanitizing, and keep it from letting a later `<frameset>` replace the body.
+- Support the documented `:nth-last-child()` and `:nth-last-of-type()` selectors, which raised `SelectorError: Unsupported pseudo-class`.
 
 ## [3.21.0] - 2026-12-13
 
