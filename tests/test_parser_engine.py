@@ -97,6 +97,14 @@ class TestFramesetRecovery(unittest.TestCase):
                 assert projected == JustHTML(source, transforms=[Sanitize()]).to_html(pretty=False)
                 assert "<body>" not in projected
 
+    def test_buffered_rawtext_keeps_frameset_eligibility(self) -> None:
+        projected = "<noembed>notes</noembed>" * 100
+        for separator in (" ", "x"):
+            source = f"<div>{projected}{separator}{projected}<frameset>"
+            safe = JustHTML(source)
+            assert safe.to_html(pretty=False) == JustHTML(source, transforms=[Sanitize()]).to_html(pretty=False)
+            assert bool(safe.query("body")) == (separator == "x")
+
     def test_frameset_blockers_survive_text_projection(self) -> None:
         prefixes = (
             "<div>x<noembed>y</noembed>",
@@ -126,6 +134,11 @@ class TestFramesetRecovery(unittest.TestCase):
 
 
 class TestDocumentShellScaling(unittest.TestCase):
+    def test_adjacent_text_projection_scales_linearly(self) -> None:
+        for chunk in ("<!--note-->text", "<noembed>text</noembed>"):
+            with self.subTest(chunk=chunk):
+                assert_scales_linearly(lambda size, chunk=chunk: "<div>" + chunk * size, JustHTML)
+
     def test_comment_placement_scales_linearly(self) -> None:
         prefixes = ("<!doctype html>", "<html>", "<head></head>")
         for prefix in prefixes:
