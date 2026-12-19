@@ -4567,11 +4567,23 @@ class TestSanitizeUnsafe(unittest.TestCase):
 
         assert out == '<p><img src="x"></p>'
 
-    def test_sanitize_foreign_body_start_tag_merges_into_body(self) -> None:
-        source = '<svg><body class="c" onload="x">t'
+    def test_sanitize_foreign_document_tags(self) -> None:
+        cases = (
+            ('<svg><body class="c" onload="x">t', '<body class="c">t</body>'),
+            ("<body class=y><svg><body class=x id=z onload=x>t", '<body class="y" id="z">t</body>'),
+            ("<math><mi><body class=x onload=x><frameset>", '<body class="x"></body>'),
+            ("<template><svg><body class=x></template>", "<body></body>"),
+            ("<svg><head>x", "<body>x</body>"),
+        )
         for transforms in (None, [Sanitize()]):
-            out = JustHTML(source, sanitize=transforms is None, transforms=transforms).to_html(pretty=False)
-            assert out == '<html><head></head><body class="c">t</body></html>'
+            for source, body in cases:
+                with self.subTest(source=source, transforms=transforms):
+                    doc = JustHTML(source, sanitize=transforms is None, transforms=transforms)
+                    assert doc.to_html(pretty=False) == f"<html><head></head>{body}</html>"
+            fragment = JustHTML(
+                "<svg><body class=x>t", fragment=True, sanitize=transforms is None, transforms=transforms
+            )
+            assert fragment.to_html(pretty=False) == "t"
 
     def test_sanitize_disallowed_template_preserves_colgroup_mode_content(self) -> None:
         policy = SanitizationPolicy(
