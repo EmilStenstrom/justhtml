@@ -18,17 +18,26 @@ from .url import (
     _effective_url_handling,
     _sanitize_url_value_with_rule,
 )
-from .values import Regex, _matches_value_rules, _value_rules_signature
+from .values import Regex, _matches_value_rules, _policy_name, _value_rules_signature
 
 _CssProperties = Collection[str] | Mapping[str, Collection[str | Regex] | Literal[True]]
 
 
+def _css_property_name(prop: str) -> str:
+    name = _policy_name(prop)
+    if not _is_valid_css_property_name(name):
+        raise ValueError(f"Invalid CSS property name: {prop!r}")
+    return name
+
+
 def _normalize_css_properties(properties: _CssProperties) -> _CssProperties:
     if not isinstance(properties, Mapping):
-        return {str(prop).strip().lower() for prop in properties if str(prop).strip()}
+        if isinstance(properties, (str, bytes)):
+            raise TypeError("allowed_css_properties must be a collection of property names or a mapping")
+        return {_css_property_name(prop) for prop in properties}
     normalized: dict[str, set[str | Regex] | Literal[True]] = {}
     for prop, values in properties.items():
-        name = prop.strip(HTML_SPACE_CHARACTERS).lower()
+        name = _css_property_name(prop)
         if values is True:
             normalized[name] = True
             continue

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from importlib import import_module
 from typing import TYPE_CHECKING, Any, cast
 
 from justhtml.core.types import ParseError
+from justhtml.core.whitespace import split_html_whitespace
 from justhtml.selector import DEFAULT_SELECTOR_LIMITS, SelectorLimits
 
 from .attributes import _allowed_attributes_signature, _AllowedAttributes, _normalize_allowed_attributes
@@ -19,6 +19,10 @@ from .url import (
     UrlPolicy,
     _url_policy_signature,
 )
+from .values import _policy_names
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 
 @dataclass(slots=True)
@@ -122,14 +126,6 @@ class CompiledSanitizationPolicy:
         from justhtml.transforms import apply_compiled_transforms  # noqa: PLC0415
 
         apply_compiled_transforms(node, self.transforms, errors=errors)
-
-
-def _normalize_policy_name(value: Any) -> str:
-    return str(value).strip().lower()
-
-
-def _normalize_policy_name_set(values: Collection[Any]) -> set[str]:
-    return {name for value in values if (name := _normalize_policy_name(value))}
 
 
 @dataclass(frozen=True, slots=True)
@@ -244,33 +240,20 @@ class SanitizationPolicy:
     )
 
     def __post_init__(self) -> None:
-        # Validate and normalize allowlists once so the sanitizer can do fast
-        # membership checks.
-        #
-        # NOTE: Strings are iterables in Python. Passing e.g. "div" or
-        # "attribute" by mistake would otherwise silently become a set of
-        # characters ("d", "i", "v"), producing surprising behavior.
-        if isinstance(self.allowed_tags, str):
-            raise TypeError(
-                "SanitizationPolicy.allowed_tags must be a collection of tag names (e.g. ['div']), not a string"
-            )
-
-        if isinstance(self.allowed_attributes, str) or not isinstance(self.allowed_attributes, Mapping):
-            raise TypeError(
-                "SanitizationPolicy.allowed_attributes must be a mapping like {'*': ['id'], 'a': ['href']}"
-            )
-
-        normalized_tags = frozenset(_normalize_policy_name_set(self.allowed_tags))
+        if not isinstance(self.url_policy, UrlPolicy):
+            raise TypeError("SanitizationPolicy.url_policy must be a UrlPolicy")
+        normalized_tags = frozenset(_policy_names(self.allowed_tags, "allowed_tags"))
         object.__setattr__(self, "allowed_tags", normalized_tags)
         object.__setattr__(self, "allowed_attributes", _normalize_allowed_attributes(self.allowed_attributes))
 
-        normalized_drop_content_tags = _normalize_policy_name_set(self.drop_content_tags)
+        normalized_drop_content_tags = _policy_names(self.drop_content_tags, "drop_content_tags")
         object.__setattr__(self, "drop_content_tags", normalized_drop_content_tags)
 
         object.__setattr__(self, "allowed_css_properties", _normalize_css_properties(self.allowed_css_properties))
 
-        if not isinstance(self.force_link_rel, set):
-            object.__setattr__(self, "force_link_rel", set(self.force_link_rel))
+        rel_values = _policy_names(self.force_link_rel, "force_link_rel")
+        rel_tokens = {token for value in rel_values for token in split_html_whitespace(value)}
+        object.__setattr__(self, "force_link_rel", rel_tokens)
 
         unsafe_handling = str(self.unsafe_handling)
         if unsafe_handling not in {"strip", "raise", "collect"}:
@@ -289,12 +272,6 @@ class SanitizationPolicy:
         handler = UnsafeHandler(cast("UnsafeHandling", unsafe_handling))
         handler.reset()
         object.__setattr__(self, "_unsafe_handler", handler)
-
-        # Normalize rel tokens once so downstream sanitization can stay allocation-light.
-        # (Downstream code expects lowercase tokens and ignores empty/whitespace.)
-        if self.force_link_rel:
-            normalized_force_link_rel = _normalize_policy_name_set(self.force_link_rel)
-            object.__setattr__(self, "force_link_rel", normalized_force_link_rel)
 
         style_allowed = any("style" in attrs for attrs in self.allowed_attributes.values())
         if style_allowed and not self.allowed_css_properties:

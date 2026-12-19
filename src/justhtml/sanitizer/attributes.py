@@ -4,28 +4,31 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 
-from .values import Regex, _value_rules_signature, _ValueRules
+from .values import Regex, _policy_name, _policy_names, _value_rules_signature, _ValueRules
 
 _AttributeRules = Collection[str] | Mapping[str, _ValueRules]
 _AllowedAttributes = Mapping[str, _AttributeRules]
 
 
 def _normalize_allowed_attributes(attributes: _AllowedAttributes) -> dict[str, _AttributeRules]:
+    if not isinstance(attributes, Mapping):
+        raise TypeError("allowed_attributes must be a mapping")
     normalized: dict[str, _AttributeRules] = {}
     for tag, attrs in attributes.items():
-        name = str(tag).strip().lower()
+        name = _policy_name(tag)
         if not name:
             raise ValueError("allowed_attributes contains an empty tag key")
-        if isinstance(attrs, str):
-            raise TypeError("allowed_attributes values must be collections of names or mappings to value rules")
         if isinstance(attrs, Mapping):
             rules: dict[str, _ValueRules] = {}
             for attr, values in attrs.items():
-                if isinstance(values, str) or any(not isinstance(v, (str, Regex)) for v in values):
+                if isinstance(values, (str, bytes)):
                     raise TypeError("Attribute value rules must be collections of strings or Regex objects")
-                key = str(attr).strip().lower()
+                literals = tuple(values)
+                if any(not isinstance(v, (str, Regex)) for v in literals):
+                    raise TypeError("Attribute value rules must be collections of strings or Regex objects")
+                key = _policy_name(attr)
                 if key:
-                    rules[key] = frozenset(rules.get(key, ())).union(values)
+                    rules[key] = frozenset(rules.get(key, ())).union(literals)
             previous = normalized.get(name, {})
             if not isinstance(previous, Mapping):
                 raise TypeError("Cannot mix name-only and value rules for the same normalized tag")
@@ -34,7 +37,7 @@ def _normalize_allowed_attributes(attributes: _AllowedAttributes) -> dict[str, _
                 **{key: frozenset(previous.get(key, ())).union(values) for key, values in rules.items()},
             }
         else:
-            names = {str(attr).strip().lower() for attr in attrs if str(attr).strip()}
+            names = _policy_names(attrs, "allowed_attributes values")
             previous = normalized.get(name, set())
             if isinstance(previous, Mapping):
                 raise TypeError("Cannot mix name-only and value rules for the same normalized tag")

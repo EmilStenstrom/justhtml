@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Validate sanitizer and CSS allowlists before use, preserve one-pass attribute rules and deduplicate individual forced link relation tokens.
 - Normalize URL rule keys, hosts and schemes consistently, copy caller-owned collections and reject ambiguous or mistyped URL policy settings at construction.
 - Reject unsupported pseudo-classes and malformed pseudo-class arguments when compiling transform selectors, including inside `:not()`.
 - Apply selector length and list limits to plain tag lists in `Drop` before optimizing removal.

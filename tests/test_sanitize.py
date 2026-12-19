@@ -393,6 +393,44 @@ class TestSanitizePlumbing(unittest.TestCase):
         assert policy.allowed_tags == {"div"}
         assert policy.allowed_attributes["div"] == {"id", "class"}
 
+    def test_policy_rejects_scalar_collections_and_invalid_names(self) -> None:
+        for name, value in (
+            ("allowed_tags", b"div"),
+            ("drop_content_tags", "script"),
+            ("force_link_rel", "noopener"),
+            ("allowed_css_properties", "color"),
+            ("allowed_attributes", {"p": b"id"}),
+            ("allowed_attributes", {None: ["id"]}),
+            ("allowed_attributes", {"p": {None: ["one"]}}),
+            ("allowed_tags", [None]),
+            ("url_policy", None),
+        ):
+            options = {"allowed_tags": ["div"], "allowed_attributes": {}, name: value}
+            with self.subTest(name=name, value=value), self.assertRaises(TypeError):
+                SanitizationPolicy(**options)
+        with self.assertRaises(TypeError):
+            AllowlistAttrs("*", allowed_attributes=[])
+        with self.assertRaises(TypeError):
+            Regex(b"letters")
+
+    def test_attribute_value_rules_consume_supplied_values_once(self) -> None:
+        policy = SanitizationPolicy(allowed_tags=["p"], allowed_attributes={"p": {"id": iter(["note"])}})
+        source = '<p id="note">ok</p>'
+        assert JustHTML(source, fragment=True, policy=policy).to_html() == source
+
+    def test_css_policy_rejects_unusable_property_names(self) -> None:
+        for properties in ({" "}, {"font size": True}, {"color:": ["red"]}):
+            with self.assertRaises(ValueError):
+                AllowStyleAttrs("*", allowed_css_properties=properties)
+
+    def test_force_link_rel_merges_individual_tokens(self) -> None:
+        policy = SanitizationPolicy(
+            allowed_tags=["a"], allowed_attributes={"a": ["rel"]}, force_link_rel=["NOOPENER  noreferrer", "noopener"]
+        )
+        assert policy.force_link_rel == {"noopener", "noreferrer"}
+        doc = JustHTML('<a rel="noopener">ok</a>', fragment=True, policy=policy)
+        assert doc.to_html() == '<a rel="noopener noreferrer">ok</a>'
+
     def test_policy_normalizes_drop_content_tags(self) -> None:
         policy = SanitizationPolicy(
             allowed_tags=["div"],
