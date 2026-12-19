@@ -2254,6 +2254,8 @@ class TestSelectorSecurity(SelectorTestCase):
 
         assert len(self.assert_query_within_budget(doc, "li:nth-child(odd)", max_match_steps=30_000)) == 2_500
         assert len(self.assert_query_within_budget(doc, "li:last-of-type", max_match_steps=30_000)) == 1
+        assert len(self.assert_query_within_budget(doc, "li:nth-last-child(odd)", max_match_steps=30_000)) == 2_500
+        assert len(self.assert_query_within_budget(doc, "li:nth-last-of-type(-n+2)", max_match_steps=30_000)) == 2
 
     def test_contains_selector_does_not_recompute_descendant_text(self):
         doc = JustHTML("<div>" * 2_000 + "needle" + "</div>" * 2_000).root
