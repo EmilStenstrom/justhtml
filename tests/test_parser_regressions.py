@@ -1,7 +1,9 @@
 """Regression tests for the unified parser."""
 
 import unittest
+from contextlib import ExitStack
 from dataclasses import replace
+from unittest.mock import patch
 
 from justhtml import JustHTML
 from justhtml.sanitizer import DEFAULT_POLICY
@@ -9,6 +11,24 @@ from justhtml.transforms import Escape
 
 
 class TestEngineBehaviorRegressions(unittest.TestCase):
+    def test_document_processing_does_not_perform_external_io(self) -> None:
+        source = '<p><a href="https://example.test/">reader</a><img src="/cover.jpg"></p>'
+        with ExitStack() as stack:
+            for operation in (
+                "builtins.open",
+                "io.open",
+                "socket.getaddrinfo",
+                "socket.socket.connect",
+                "subprocess.Popen",
+                "os.system",
+            ):
+                stack.enter_context(patch(operation, side_effect=AssertionError(operation)))
+            doc = JustHTML(source, fragment=True, transforms=[Escape("aside")])
+            assert len(doc.query("a[href]")) == 1
+            assert doc.to_html(pretty=False) == source
+            assert doc.to_text() == "reader"
+            assert "https://example.test/" in doc.to_markdown()
+
     def test_fragment_template_unwrap_preserves_text_boundaries(self) -> None:
         document = JustHTML("<div>a<template>b</template>c</div>", fragment=True)
 
