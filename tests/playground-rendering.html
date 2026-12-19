@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Playground output rendering</title>
+<code id="outputCode"></code>
+<div id="errors"></div>
+<script src="../docs/playground/render.js"></script>
+<script>
+  const output = document.getElementById("outputCode");
+  const errors = document.getElementById("errors");
+
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+
+  const html = '<p title="A &amp; B">hi</p><!-- note --><br/>';
+  const markdown = '#  Title\n`<em>hi</em>` [link](https://example.org/?a=1&b=2)';
+  for (const [format, source, selector] of [
+    ["html", html, ".tok-string"],
+    ["markdown", markdown, ".tok-md-link"],
+  ]) {
+    setOutput(source, format, true);
+    check(output.textContent === source, format + " changed the source");
+    check(output.querySelector(selector), format + " lost highlighting");
+    check(!output.querySelector(":not(span)"), format + " created markup");
+  }
+
+  for (const [format, ok] of [["text", true], ["html", false]]) {
+    setOutput(html, format, ok);
+    check(output.textContent === html && !output.childElementCount, "Expected plain text");
+  }
+  setErrors([{line: 1, column: 2, category: "parse", message: html}]);
+  check(errors.querySelector(".error-msg").textContent === html, "Error changed");
+  check(!errors.querySelector("p"), "Error created markup");
+  setErrors([]);
+  check(!errors.querySelector(".error-row"), "Stale error");
+  document.body.dataset.result = "passed";
+</script>

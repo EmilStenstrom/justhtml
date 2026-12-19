@@ -263,8 +263,8 @@ Scope: the static browser playground, Pyodide loading, local source loading,
 browser-side execution, and browser-side output highlighting.
 
 Promise:
-- The playground must escape user-controlled text before using `innerHTML` for
-  highlighted output.
+- The playground renders HTML and Markdown as text nodes with highlighting
+  spans, even when sanitization is disabled.
 - Error display uses text nodes rather than HTML injection.
 
 ## Reporting a Vulnerability

@@ -99,6 +99,11 @@ jobs:
           pip install build
           python -m build --wheel
 
+      - name: Check playground rendering
+        run: |
+          google-chrome --headless --dump-dom "file://$PWD/tests/playground-rendering.html" > "$RUNNER_TEMP/rendered.html"
+          grep -F '<body data-result="passed">' "$RUNNER_TEMP/rendered.html"
+
       - name: Test in Pyodide
         run: |
           npm install pyodide

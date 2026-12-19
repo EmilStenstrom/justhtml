@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- Render playground output as text nodes so highlighting preserves literal HTML and Markdown without parsing them as markup.
 - Buffer adjacent parser text chunks so text-node merging does not repeatedly copy accumulated content.
 - Reject additional noncanonical numeric hosts in URL allowlists and normalize proxy parameters before validating them.
 - Keep projected raw text buffered while checking frameset eligibility.
