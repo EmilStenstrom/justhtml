@@ -189,6 +189,20 @@ class TestTransforms(unittest.TestCase):
         with self.assertRaisesRegex(SelectorError, "too long"):
             compile_transforms([SetAttrs("." + "a" * 8_192, id="matched"), Sanitize()])
 
+    def test_drop_tag_list_respects_selector_limits_before_optimization(self) -> None:
+        policy = SanitizationPolicy(
+            allowed_tags={"p"}, allowed_attributes={}, selector_limits=SelectorLimits(max_length=16, max_list_items=1)
+        )
+        with self.assertRaisesRegex(SelectorError, "too long"):
+            compile_transforms([Drop("a" * 17), Sanitize(policy=policy)])
+        with self.assertRaisesRegex(SelectorError, "too many entries"):
+            compile_transforms([Drop("p, span"), Sanitize(policy=policy)])
+        compile_transforms([Drop("p, p"), Sanitize(policy=policy)])
+
+    def test_drop_preserves_combinators_and_case_insensitive_tag_lists(self) -> None:
+        doc = JustHTML("<p>x</p><div><p>y</p></div><b>z</b>", fragment=True, transforms=[Drop("div p"), Drop("B, I")])
+        assert doc.to_html(pretty=False) == "<p>x</p><div></div>"
+
     def test_sanitize_policy_selector_limits_apply_to_transform_matching(self) -> None:
         policy = SanitizationPolicy(
             allowed_tags={"div"},
@@ -383,7 +397,7 @@ class TestTransforms(unittest.TestCase):
         assert doc.to_html(pretty=False) == '<div class="y"></div>'
         assert dropped == ["div"]
 
-    def test_drop_with_callback_tag_list_fast_path_rejection_still_validates_selector(self) -> None:
+    def test_drop_with_callback_preserves_trailing_comma_behavior(self) -> None:
         dropped: list[str] = []
 
         def callback(node: Node) -> None:

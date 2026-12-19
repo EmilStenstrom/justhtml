@@ -15,7 +15,7 @@ from justhtml.sanitizer.attributes import _attribute_rules_with_values, _merge_a
 from justhtml.sanitizer.rawtext import _RAWTEXT_SERIALIZATION_ELEMENTS
 from justhtml.sanitizer.url import _URL_SINK_ATTRS, _sanitize_url_sink_value, _url_sink_kind_for_attr
 from justhtml.sanitizer.values import _matches_value_rules
-from justhtml.selector import DEFAULT_SELECTOR_LIMITS, SelectorLimits, parse_selector
+from justhtml.selector import DEFAULT_SELECTOR_LIMITS, SelectorLimits, SelectorList, SimpleSelector, parse_selector
 
 from . import (
     CompiledTransform,
@@ -455,20 +455,17 @@ def _compile_harden_rawtext_transform(t: HardenRawtext) -> CompiledTransform:
 def _compile_drop_transform(t: Drop, parse: Callable[[str], ParsedSelector]) -> CompiledTransform:
     selector_str = t.selector
 
-    raw_parts = selector_str.split(",")
-    tag_list: list[str] = []
-    for part in raw_parts:
-        p = part.strip(HTML_SPACE_CHARACTERS).lower()
-        if not p:
-            tag_list = []
+    selector = parse(selector_str)
+    # Optimize only validated tag lists, so Drop honors the same limits as other transforms.
+    entries = selector.selectors if isinstance(selector, SelectorList) else [selector]
+    tag_names: set[str] = set()
+    for entry in entries:
+        simple = entry.parts[0][1].selectors
+        if len(entry.parts) != 1 or len(simple) != 1 or simple[0].type != SimpleSelector.TYPE_TAG:
             break
-        if any(ch in p for ch in " .#[:>*+~\t\n\r\f"):
-            tag_list = []
-            break
-        tag_list.append(p)
-
-    if tag_list:
-        tags = frozenset(tag_list)
+        tag_names.add(cast("str", simple[0].name).lower())
+    else:
+        tags = frozenset(tag_names)
         on_drop = t.callback
         on_report = t.report
 
@@ -503,7 +500,7 @@ def _compile_drop_transform(t: Drop, parse: Callable[[str], ParsedSelector]) -> 
     return _CompiledSelectorTransform(
         kind="drop",
         selector_str=selector_str,
-        selector=parse(selector_str),
+        selector=selector,
         payload=None,
         callback=t.callback,
         report=t.report,

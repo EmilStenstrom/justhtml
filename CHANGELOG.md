@@ -7,11 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- Merge a `<body>` start tag inside SVG or MathML into the existing body instead of inserting a nested `<body>` element when sanitizing, and keep it from letting a later `<frameset>` replace the body.
-- Support the documented `:nth-last-child()` and `:nth-last-of-type()` selectors, which raised `SelectorError: Unsupported pseudo-class`.
-
 ### Security
 
 - Render playground output as text nodes so highlighting preserves literal HTML and Markdown without parsing them as markup.
@@ -20,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep projected raw text buffered while checking frameset eligibility.
 - Reject proxy endpoints with an empty fragment delimiter.
 - Escape surrogate code units in JavaScript string output so it can be encoded as UTF-8.
+
+### Fixed
+
+- Apply selector length and list limits to plain tag lists in `Drop` before optimizing removal.
+- Merge a `<body>` start tag inside SVG or MathML into the existing body instead of inserting a nested `<body>` element when sanitizing, and keep it from letting a later `<frameset>` replace the body.
+- Support the documented `:nth-last-child()` and `:nth-last-of-type()` selectors, which raised `SelectorError: Unsupported pseudo-class`.
 
 ## [3.21.0] - 2026-12-13
 
