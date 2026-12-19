@@ -97,6 +97,10 @@ doc.query("h1 ~ p")         # All paragraphs after h1
 | `:nth-of-type(n)` | Nth of its type |
 | `:nth-last-of-type(n)` | Nth of its type from end |
 
+The four `:nth-*` selectors accept integers, `odd`, `even`, and `An+B` formulas.
+Invalid formulas and the unsupported `of <selector>` clause match no elements.
+An empty result does not establish that a selector is valid.
+
 ```python
 doc.query("li:first-child")       # First list item
 doc.query("li:last-child")        # Last list item

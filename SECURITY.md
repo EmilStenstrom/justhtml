@@ -3,7 +3,7 @@
 ## Contents
 
 - [Supported Versions](#supported-versions)
-- [For Application Developers](#for-application-developers)
+- [Threat Model](#threat-model)
 - [Security Domains](#security-domains)
 - [Reporting a Vulnerability](#reporting-a-vulnerability)
   - [Reporting](#reporting)
@@ -13,11 +13,8 @@
 
 ## Supported Versions
 
-| Version | Supported                                |
-| ------- | ---------------------------------------- |
-| 2.x     | :white_check_mark: (until 3.0 is released) |
-| 1.x     | :x:                                      |
-| < 1.0   | :x:                                      |
+Use the latest 3.x release for security fixes. Support for 2.x ended with
+[3.0.0](CHANGELOG.md#300---2026-06-21). Earlier versions are also unsupported.
 
 ## Threat Model
 
@@ -215,7 +212,9 @@ Scope: CSS selector parsing and matching in the query API, CLI selection, and
 transform targeting.
 
 Promise:
-- Invalid selectors fail with selector errors rather than executing code.
+- Selectors are interpreted as data. Syntax and resource limit errors can
+  raise `SelectorError`. An invalid positional formula such as
+  `:nth-child(invalid)` matches no elements.
 - Selector parsing and matching have internal limits to reduce excessive work.
 - Selectors choose existing nodes; they do not by themselves make unsafe markup
   safe or unsafe.
