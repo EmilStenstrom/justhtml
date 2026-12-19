@@ -20,6 +20,15 @@ class TestEncoding(unittest.TestCase):
         self.assertEqual(normalize_encoding_label("iso8859-2"), "iso-8859-2")
         self.assertIsNone(normalize_encoding_label("koi8-r"))
 
+    def test_utf7_declarations_fall_back_to_windows_1252(self) -> None:
+        for label in ("UTF-7", "utf7", "x-utf-7"):
+            for encoding, prefix in ((label, b""), (None, f"<meta charset={label}>".encode("ascii"))):
+                source = prefix + b"<p>price: \x80</p>"
+                doc = JustHTML(source, encoding=encoding)
+                assert doc.encoding == "windows-1252"
+                assert doc.to_text() == "price: €"
+                assert ("text", "price: €") in stream(source, encoding=encoding)
+
     def test_sniff_transport_overrides(self):
         data = b"<meta charset=iso8859-2>"
         enc_name, bom_len = sniff_html_encoding(data, transport_encoding="utf-8")
