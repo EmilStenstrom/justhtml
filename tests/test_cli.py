@@ -131,6 +131,21 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(out, "hi\nHello world\n")
         self.assertEqual(err, "")
 
+    def test_safe_defaults_across_output_formats(self):
+        source = (
+            '<p style="color:red" onclick="x">Hello <a href="https://example.test/">reader</a></p>'
+            "<script>hidden</script>"
+        )
+        expected = {
+            "html": '<p>Hello <a href="https://example.test/">reader</a></p>',
+            "markdown": "Hello [reader](https://example.test/)",
+            "text": "Hello reader",
+        }
+        for output_format, value in expected.items():
+            with self.subTest(output_format=output_format):
+                result = self._run_cli(["-", "--fragment", "--format", output_format], stdin_text=source)
+                assert result == (0, value + "\n", "")
+
     def test_format_text_sanitizes_by_default(self):
         html = "<p>Hello<script>alert(1)</script>World</p>"
         code, out, err = self._run_cli(["-", "--format", "text"], stdin_text=html)
