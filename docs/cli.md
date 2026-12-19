@@ -22,7 +22,7 @@ curl -s https://example.com | justhtml -
 
 ## Selecting nodes
 
-Use `--selector` to choose which nodes to extract.
+Use `--selector` to choose which nodes to extract. An empty selector is an error. Omit the option to select the entire document.
 
 ```bash
 # Extract text from all paragraphs
@@ -72,7 +72,7 @@ Notes:
 
 By default, the CLI sanitizes output (same safe-by-default behavior as `JustHTML(..., sanitize=True)`).
 
-To disable sanitization for trusted input, pass `--unsafe`.
+To disable sanitization for trusted input, pass `--unsafe`. Spell out long options in full. The CLI rejects combining `--unsafe` with `--allow-tags`.
 
 ### Allow extra tags
 
@@ -115,8 +115,8 @@ justhtml page.html --selector "main" --format text --separator "" --no-strip
 ## Exit codes
 
 - `0`: success
-- `1`: missing input path or no matches for the selector
-- `2`: invalid selector, or a parse error when `--strict` is enabled
+- `1`: missing input path, input/output error, or no matches for the selector
+- `2`: invalid arguments, an invalid selector, or a parse error when `--strict` is enabled
 
 ## Real-world example
 

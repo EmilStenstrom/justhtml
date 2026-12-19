@@ -8,7 +8,7 @@ import io
 import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO, cast
+from typing import TYPE_CHECKING, cast
 
 from . import JustHTML, StrictModeError
 from .parser.context import FragmentContext
@@ -31,6 +31,7 @@ def _get_version() -> str:
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="justhtml",
+        allow_abbrev=False,
         description="Parse HTML5 and output text, pretty-printed HTML, or Markdown.",
         epilog=(
             "Examples:\n"
@@ -64,13 +65,14 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="Output format (default: html)",
     )
 
-    parser.add_argument(
+    safety = parser.add_mutually_exclusive_group()
+    safety.add_argument(
         "--unsafe",
         action="store_true",
         help="Disable sanitization (trusted input only)",
     )
 
-    parser.add_argument(
+    safety.add_argument(
         "--allow-tags",
         help=(
             "Safe mode: allow these additional tags during sanitization (comma-separated). "
@@ -133,6 +135,8 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 
     args = parser.parse_args(argv)
 
+    if args.output == "":
+        parser.error("--output requires a file name")
     if not args.path:
         parser.print_help(sys.stderr)
         raise SystemExit(1)
@@ -153,7 +157,11 @@ def _read_html(path: str) -> str | bytes:
 
 def main() -> None:
     args = _parse_args(sys.argv[1:])
-    html = _read_html(args.path)
+    try:
+        html = _read_html(args.path)
+    except OSError as exc:
+        print(f"justhtml: cannot read input: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
     fragment_context = FragmentContext("div") if args.fragment else None
     safe = not args.unsafe
 
@@ -217,7 +225,7 @@ def main() -> None:
 
     try:
         nodes: Sequence[Node]
-        if args.selector:
+        if args.selector is not None:
             nodes = doc.query(args.selector)
         else:
             nodes = [doc.root]
@@ -231,57 +239,25 @@ def main() -> None:
     if args.first:
         nodes = [nodes[0]]
 
-    def write_output(out: TextIO) -> None:
-        if args.format == "html":
-            outputs = [node.to_html() for node in nodes]
-            out.write("\n".join(outputs))
-            out.write("\n")
-            return
+    if args.format == "html":
+        output = "\n".join(node.to_html() for node in nodes)
+    elif args.format == "text":
+        output = "\n".join(
+            node.to_text(separator=args.separator, strip=args.strip, separator_blocks_only=args.separator_blocks_only)
+            for node in nodes
+        )
+    else:
+        output = "\n\n".join(node.to_markdown() for node in nodes)
 
-        if args.format == "text":
-            # Keep these branches explicit so coverage will highlight untested CLI options.
-            if args.separator == " ":
-                if args.strip:
-                    outputs = [
-                        node.to_text(strip=True, separator_blocks_only=args.separator_blocks_only) for node in nodes
-                    ]
-                else:
-                    outputs = [
-                        node.to_text(strip=False, separator_blocks_only=args.separator_blocks_only) for node in nodes
-                    ]
-            else:
-                if args.strip:
-                    outputs = [
-                        node.to_text(
-                            separator=args.separator,
-                            strip=True,
-                            separator_blocks_only=args.separator_blocks_only,
-                        )
-                        for node in nodes
-                    ]
-                else:
-                    outputs = [
-                        node.to_text(
-                            separator=args.separator,
-                            strip=False,
-                            separator_blocks_only=args.separator_blocks_only,
-                        )
-                        for node in nodes
-                    ]
-            out.write("\n".join(outputs))
-            out.write("\n")
-            return
-
-        outputs = [node.to_markdown() for node in nodes]
-        out.write("\n\n".join(outputs))
-        out.write("\n")
-
-    if args.output:
-        with Path(args.output).open(mode="w", encoding="utf-8") as outfile:
-            write_output(outfile)
-        return
-
-    write_output(sys.stdout)
+    # Finish serialization before opening a destination that may already contain data.
+    try:
+        if args.output is not None:
+            Path(args.output).write_text(output + "\n", encoding="utf-8")
+        else:
+            print(output)
+    except (OSError, UnicodeEncodeError) as exc:
+        print(f"justhtml: cannot write output: {exc}", file=sys.stderr)
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":

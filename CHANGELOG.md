@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reject abbreviated CLI flags, conflicting safety options and empty selectors or output paths. Finish serialization before opening output files and report file errors on stderr.
 - Reject invalid selector budgets and enforce zero limits on the first list entry and complex selector part.
 - Merge whitespace-separated attribute tokens without duplicates, preserve their order and avoid repeated scans. Normalize transform tag lists and reject single strings used as lists of patterns or tokens.
 - Validate sanitizer and CSS allowlists before use, preserve one-pass attribute rules and deduplicate individual forced link relation tokens.
