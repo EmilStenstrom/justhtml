@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reject invalid selector budgets and enforce zero limits on the first list entry and complex selector part.
 - Merge whitespace-separated attribute tokens without duplicates, preserve their order and avoid repeated scans. Normalize transform tag lists and reject single strings used as lists of patterns or tokens.
 - Validate sanitizer and CSS allowlists before use, preserve one-pass attribute rules and deduplicate individual forced link relation tokens.
 - Normalize URL rule keys, hosts and schemes consistently, copy caller-owned collections and reject ambiguous or mistyped URL policy settings at construction.

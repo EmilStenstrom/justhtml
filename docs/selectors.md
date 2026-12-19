@@ -11,6 +11,9 @@ Use CSS selectors to query the DOM. The supported selectors are listed below.
 - If you generate lots of unique selectors dynamically, expect some parse overhead once the cache churns.
 - Selector evaluation uses resource limits for selector length, selector shape, parse depth, match operations, and string materialization work. These limits are intentionally conservative for untrusted input.
 
+Limits must be non-negative integers. Zero permits no work in the corresponding budget.
+For example, a list limit of zero rejects even a single selector.
+
 Default selector limits:
 
 | Limit | Default | Applies to |

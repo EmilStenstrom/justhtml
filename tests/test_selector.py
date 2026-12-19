@@ -2145,6 +2145,20 @@ class TestSelectorSecurity(SelectorTestCase):
         _query_descendants(doc, parsed, results, context=context)
         return results
 
+    def test_selector_limits_validate_budgets_at_construction(self):
+        for value in (True, 1.5, float("nan"), "100"):
+            with self.subTest(value=value), self.assertRaisesRegex(TypeError, "max_match_bytes"):
+                SelectorLimits(max_match_bytes=value)
+        with self.assertRaisesRegex(ValueError, "max_match_depth"):
+            SelectorLimits(max_match_depth=-1)
+
+    def test_zero_selector_budgets_apply_to_first_item_and_part(self):
+        with self.assertRaisesRegex(SelectorError, "too many entries"):
+            parse_selector("li", limits=SelectorLimits(max_list_items=0))
+        with self.assertRaisesRegex(SelectorError, "too many parts"):
+            parse_selector("li", limits=SelectorLimits(max_complex_selector_parts=0))
+        assert parse_selector("li", limits=SelectorLimits(max_list_items=1, max_complex_selector_parts=1))
+
     def test_deeply_nested_not_selector_raises_selector_error(self):
         selector = ":not(" * 150 + "span" + ")" * 150
 

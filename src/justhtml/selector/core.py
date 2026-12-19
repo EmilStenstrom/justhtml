@@ -32,6 +32,22 @@ class SelectorLimits:
     max_match_steps: int = 100_000_000
     max_match_bytes: int = 100_000_000
 
+    def __post_init__(self) -> None:
+        for name, value in (
+            ("max_match_depth", self.max_match_depth),
+            ("max_length", self.max_length),
+            ("max_list_items", self.max_list_items),
+            ("max_compound_simple_selectors", self.max_compound_simple_selectors),
+            ("max_complex_selector_parts", self.max_complex_selector_parts),
+            ("max_parse_depth", self.max_parse_depth),
+            ("max_match_steps", self.max_match_steps),
+            ("max_match_bytes", self.max_match_bytes),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"SelectorLimits.{name} must be an integer")
+            if value < 0:
+                raise ValueError(f"SelectorLimits.{name} must be non-negative")
+
 
 DEFAULT_SELECTOR_LIMITS = SelectorLimits()
 
@@ -544,7 +560,10 @@ class SelectorParser:
         """Parse a complete selector (possibly comma-separated list)."""
         selectors: list[ComplexSelector] = []
         seen_signatures: set[tuple[Any, ...]] = set()
-        # parse_selector() validates non-empty input, so first selector always exists
+        if self.limits.max_list_items == 0:
+            raise SelectorError("Selector list has too many entries")
+        if self.limits.max_complex_selector_parts == 0:
+            raise SelectorError("Complex selector has too many parts")
         first = self._parse_complex_selector()
         if first is None:  # pragma: no cover
             raise SelectorError("Empty selector")
