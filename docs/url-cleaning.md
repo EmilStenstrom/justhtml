@@ -103,6 +103,12 @@ For a URL-like attribute (like `img[src]` or `a[href]`) or a custom attribute wi
 
 ## UrlPolicy: URL allowlisting and defaults
 
+Use collections of strings for schemes and hosts, even for one entry.
+URL rules normalize schemes, host names and tag/attribute keys to lowercase.
+Two keys that normalize to the same pair raise `ValueError`. The constructors
+copy the supplied collections. Use booleans for permission flags and pass
+a scheme such as `"https"` without a colon for protocol-relative resolution.
+
 URL behavior is controlled by `UrlPolicy`:
 
 - `default_handling`: the default post-validation action for URL-like attributes that match an allow rule and do not set `UrlRule.handling`.

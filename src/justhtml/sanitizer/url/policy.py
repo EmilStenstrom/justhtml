@@ -22,17 +22,36 @@ DisallowedTagHandling = Literal["unwrap", "escape", "drop"]
 UrlHandling = Literal["allow", "strip", "proxy"]
 
 
+def _is_valid_scheme(scheme: str) -> bool:
+    first = scheme[0]
+    if not ("a" <= first <= "z" or "A" <= first <= "Z"):
+        return False
+    for ch in scheme[1:]:
+        if "a" <= ch <= "z" or "A" <= ch <= "Z" or "0" <= ch <= "9" or ch in "+-.":
+            continue
+        return False
+    return True
+
+
+def _normalized_scheme(value: str) -> str:
+    if not isinstance(value, str) or not value or not _is_valid_scheme(value):
+        raise ValueError("Expected a URL scheme without a colon")
+    return value.lower()
+
+
 @dataclass(frozen=True, slots=True)
 class UrlProxy:
     url: str
     param: str = "url"
 
     def __post_init__(self) -> None:
-        proxy_url = unicode_scalar_text(str(self.url).strip())
+        if not isinstance(self.url, str) or not isinstance(self.param, str):
+            raise TypeError("UrlProxy.url and UrlProxy.param must be strings")
+        proxy_url = unicode_scalar_text(self.url.strip())
         if not proxy_url:
             raise ValueError("UrlProxy.url must be a non-empty string")
-        proxy_param = unicode_scalar_text(str(self.param))
-        if not proxy_param:
+        proxy_param = unicode_scalar_text(self.param)
+        if not proxy_param.strip():
             raise ValueError("UrlProxy.param must be a non-empty string")
         from justhtml.sanitizer.url import _validate_proxy_url  # noqa: PLC0415
 
@@ -61,10 +80,18 @@ class UrlRule:
     proxy: UrlProxy | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.allowed_schemes, set):
-            object.__setattr__(self, "allowed_schemes", set(self.allowed_schemes))
-        if self.allowed_hosts is not None and not isinstance(self.allowed_hosts, set):
-            object.__setattr__(self, "allowed_hosts", set(self.allowed_hosts))
+        if isinstance(self.allowed_schemes, (str, bytes)) or isinstance(self.allowed_hosts, (str, bytes)):
+            raise TypeError("allowed_schemes and allowed_hosts must be collections of strings")
+        object.__setattr__(self, "allowed_schemes", {_normalized_scheme(s) for s in self.allowed_schemes})
+        if self.allowed_hosts is not None:
+            hosts: set[str] = set()
+            for host in self.allowed_hosts:
+                if not isinstance(host, str) or not host or any(ch.isspace() for ch in host):
+                    raise ValueError("allowed_hosts must contain non-empty host names without whitespace")
+                hosts.add(host.lower())
+            object.__setattr__(self, "allowed_hosts", hosts)
+        if self.resolve_protocol_relative is not None:
+            object.__setattr__(self, "resolve_protocol_relative", _normalized_scheme(self.resolve_protocol_relative))
 
         if self.proxy is not None and not isinstance(self.proxy, UrlProxy):
             raise TypeError("UrlRule.proxy must be a UrlProxy or None")
@@ -75,8 +102,10 @@ class UrlRule:
                 raise ValueError("Invalid UrlRule.handling. Expected one of: 'allow', 'strip', 'proxy'")
             object.__setattr__(self, "handling", mode)
 
-        if self.allow_relative is not None:
-            object.__setattr__(self, "allow_relative", bool(self.allow_relative))
+        if not isinstance(self.allow_fragment, bool):
+            raise TypeError("UrlRule.allow_fragment must be a boolean")
+        if self.allow_relative is not None and not isinstance(self.allow_relative, bool):
+            raise TypeError("UrlRule.allow_relative must be a boolean or None")
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,20 +122,28 @@ class UrlPolicy:
             raise ValueError("Invalid default_handling. Expected one of: 'allow', 'strip', 'proxy'")
         object.__setattr__(self, "default_handling", mode)
 
-        object.__setattr__(self, "default_allow_relative", bool(self.default_allow_relative))
-
-        if not isinstance(self.allow_rules, dict):
-            object.__setattr__(self, "allow_rules", dict(self.allow_rules))
+        if not isinstance(self.default_allow_relative, bool):
+            raise TypeError("UrlPolicy.default_allow_relative must be a boolean")
+        if self.url_filter is not None and not callable(self.url_filter):
+            raise TypeError("UrlPolicy.url_filter must be callable or None")
 
         if self.proxy is not None and not isinstance(self.proxy, UrlProxy):
             raise TypeError("UrlPolicy.proxy must be a UrlProxy or None")
 
-        for rule in self.allow_rules.values():
+        rules: dict[tuple[str, str], UrlRule] = {}
+        for key, rule in dict(self.allow_rules).items():
+            if not isinstance(key, tuple) or len(key) != 2 or not all(isinstance(k, str) and k.strip() for k in key):
+                raise TypeError("UrlPolicy.allow_rules keys must be (tag, attribute) pairs of non-empty strings")
+            pair = (key[0].strip().lower(), key[1].strip().lower())
+            if pair in rules:
+                raise ValueError(f"Duplicate URL rule for {pair!r}")
+            rules[pair] = rule
             if not isinstance(rule, UrlRule):
                 raise TypeError("UrlPolicy.allow_rules values must be UrlRule")
             effective_handling = rule.handling if rule.handling is not None else mode
             if effective_handling == "proxy" and self.proxy is None and rule.proxy is None:
                 raise ValueError("URL handling 'proxy' requires a UrlPolicy.proxy or a per-rule UrlRule.proxy")
+        object.__setattr__(self, "allow_rules", rules)
 
 
 def _url_rule_signature(rule: UrlRule) -> tuple[Any, ...]:

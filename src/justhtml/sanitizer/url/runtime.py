@@ -72,17 +72,6 @@ def _prepare_standalone_url_value_for_checking(value: str) -> str:
     return _strip_invisible_unicode(value)
 
 
-def _is_valid_scheme(scheme: str) -> bool:
-    first = scheme[0]
-    if not ("a" <= first <= "z" or "A" <= first <= "Z"):
-        return False
-    for ch in scheme[1:]:
-        if "a" <= ch <= "z" or "A" <= ch <= "Z" or "0" <= ch <= "9" or ch in "+-.":
-            continue
-        return False
-    return True
-
-
 def _scheme_like_prefix(value: str) -> str | None:
     idx = value.find(":")
     if idx <= 0:
@@ -101,14 +90,14 @@ def _get_scheme(value: str) -> str | None:
     scheme = _scheme_like_prefix(value)
     if scheme is None:
         return None
-    if not _is_valid_scheme(scheme):
+    if not _url_policy._is_valid_scheme(scheme):
         return None
     return scheme.lower()
 
 
 def _has_invalid_scheme_like_prefix(value: str) -> bool:
     scheme = _scheme_like_prefix(value)
-    return scheme is not None and not _is_valid_scheme(scheme)
+    return scheme is not None and not _url_policy._is_valid_scheme(scheme)
 
 
 def _url_host_matches_allowed_hosts(value: str, allowed_hosts: Collection[str]) -> bool:

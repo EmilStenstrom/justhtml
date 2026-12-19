@@ -253,6 +253,57 @@ class TestSanitizePlumbing(unittest.TestCase):
         out = JustHTML('<img src="/caf\ud800">', fragment=True, policy=policy).to_html(pretty=False)
         assert out == '<img src="/proxy?url=%2Fcaf%EF%BF%BD">'
 
+    def test_url_policy_uses_canonical_rule_names_and_copies_inputs(self) -> None:
+        schemes = {"HTTPS"}
+        hosts = {"EXAMPLE.COM"}
+        rule = UrlRule(allowed_schemes=schemes, allowed_hosts=hosts, resolve_protocol_relative="HTTPS")
+        rules = {("A", "HREF"): rule}
+        policy = SanitizationPolicy(
+            allowed_tags=["a"], allowed_attributes={"a": ["href"]}, url_policy=UrlPolicy(allow_rules=rules)
+        )
+        hosts.clear()
+        schemes.clear()
+        rules.clear()
+        assert rule.resolve_protocol_relative == "https"
+        for value in ("https://example.com/", "//example.com/"):
+            doc = JustHTML(f'<a href="{value}">ok</a>', fragment=True, policy=policy)
+            assert doc.to_html(pretty=False) == '<a href="https://example.com/">ok</a>'
+
+    def test_url_policy_validates_rule_keys(self) -> None:
+        for key in ("ab", ("a",), ("", "href"), ("a", 1)):
+            with self.subTest(key=key), self.assertRaises(TypeError):
+                UrlPolicy(allow_rules={key: UrlRule()})
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            UrlPolicy(allow_rules={("a", "href"): UrlRule(), ("A", "HREF"): UrlRule(handling="strip")})
+
+    def test_url_configuration_rejects_mistyped_options(self) -> None:
+        for options in (
+            {"allowed_schemes": "https"},
+            {"allowed_hosts": "example.com"},
+            {"allow_relative": "false"},
+            {"allow_fragment": "false"},
+        ):
+            with self.subTest(options=options), self.assertRaises(TypeError):
+                UrlRule(**options)
+        for options in (
+            {"allowed_schemes": ["https:"]},
+            {"resolve_protocol_relative": "https://"},
+            {"allowed_hosts": [""]},
+            {"allowed_hosts": [None]},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                UrlRule(**options)
+        with self.assertRaises(TypeError):
+            UrlPolicy(default_allow_relative="false")
+        with self.assertRaises(TypeError):
+            UrlPolicy(url_filter="filter")
+        with self.assertRaises(TypeError):
+            UrlProxy(url=None)
+        with self.assertRaises(TypeError):
+            UrlProxy(url="/proxy", param=None)
+        with self.assertRaises(ValueError):
+            UrlProxy(url="/proxy", param="  ")
+
     def test_urlrule_and_policy_normalize_inputs(self) -> None:
         rule = UrlRule(allowed_schemes=["https"], allowed_hosts=["example.com"])
         assert isinstance(rule.allowed_schemes, set)
