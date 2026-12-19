@@ -504,7 +504,7 @@ def apply_compiled_transforms(
                                 if str(name).lower() == t.tag:
                                     attrs = node.attrs
                                     matched_keys: list[str] = []
-                                    existing: list[str] = []
+                                    existing: dict[str, None] = {}
                                     for attr_key, attr_value in attrs.items():
                                         lower_key = attr_key if attr_key.islower() else attr_key.lower()
                                         if lower_key != t.attr:
@@ -512,21 +512,16 @@ def apply_compiled_transforms(
                                         matched_keys.append(attr_key)
                                         if isinstance(attr_value, str) and attr_value:
                                             for tok in split_html_whitespace(attr_value):
-                                                tt = tok.lower()
-                                                if tt and tt not in existing:
-                                                    existing.append(tt)
+                                                existing[tok.lower()] = None
 
-                                    changed_rel = False
                                     for tok in t.tokens:
-                                        if tok not in existing:
-                                            existing.append(tok)
-                                            changed_rel = True
+                                        existing[tok] = None
                                     normalized = " ".join(existing)
                                     existing_raw = attrs.get(t.attr)
                                     has_mixed_case_duplicates = bool(
                                         matched_keys and (len(matched_keys) != 1 or matched_keys[0] != t.attr)
                                     )
-                                    if changed_rel or has_mixed_case_duplicates or existing_raw != normalized:
+                                    if has_mixed_case_duplicates or existing_raw != normalized:
                                         for attr_key in matched_keys:
                                             if attr_key != t.attr:
                                                 attrs.pop(attr_key, None)

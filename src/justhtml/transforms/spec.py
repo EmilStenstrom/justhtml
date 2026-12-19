@@ -15,12 +15,13 @@ from enum import Enum
 from typing import TYPE_CHECKING, ClassVar
 
 from justhtml.core.constants import (
-    HTML_SPACE_CHARACTERS,
     WHITESPACE_PRESERVING_ELEMENTS,
     WHITESPACE_TRIMMING_BLOCK_ELEMENTS,
 )
+from justhtml.core.whitespace import split_html_whitespace
 from justhtml.sanitizer.attributes import _AllowedAttributes, _normalize_allowed_attributes
 from justhtml.sanitizer.css import _CssProperties, _normalize_css_properties
+from justhtml.sanitizer.values import _policy_name, _policy_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
@@ -335,9 +336,9 @@ class Linkify:
         callback: NodeCallback | None = None,
         report: ReportCallback | None = None,
     ) -> None:
-        object.__setattr__(self, "skip_tags", frozenset(str(t).lower() for t in skip_tags))
+        object.__setattr__(self, "skip_tags", frozenset(_policy_names(skip_tags, "skip_tags")))
         object.__setattr__(self, "fuzzy_ip", bool(fuzzy_ip))
-        object.__setattr__(self, "extra_tlds", frozenset(str(t).lower() for t in extra_tlds))
+        object.__setattr__(self, "extra_tlds", frozenset(_policy_names(extra_tlds, "extra_tlds")))
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "callback", callback)
         object.__setattr__(self, "report", report)
@@ -374,9 +375,9 @@ class CollapseWhitespace:
         callback: NodeCallback | None = None,
         report: ReportCallback | None = None,
     ) -> None:
-        object.__setattr__(self, "skip_tags", frozenset(str(t).lower() for t in skip_tags))
+        object.__setattr__(self, "skip_tags", frozenset(_policy_names(skip_tags, "skip_tags")))
         object.__setattr__(self, "trim_blocks", bool(trim_blocks))
-        object.__setattr__(self, "block_tags", frozenset(str(t).lower() for t in block_tags))
+        object.__setattr__(self, "block_tags", frozenset(_policy_names(block_tags, "block_tags")))
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "callback", callback)
         object.__setattr__(self, "report", report)
@@ -519,7 +520,7 @@ class DropAttrs:
         object.__setattr__(
             self,
             "patterns",
-            tuple(sorted({str(p).strip().lower() for p in patterns if str(p).strip()})),
+            tuple(sorted(_policy_names(patterns, "DropAttrs.patterns"))),
         )
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "callback", callback)
@@ -633,21 +634,20 @@ class MergeAttrs:
         callback: NodeCallback | None = None,
         report: ReportCallback | None = None,
     ) -> None:
-        object.__setattr__(self, "tag", str(tag).lower())
-        object.__setattr__(self, "attr", str(attr).lower())
-        object.__setattr__(
-            self,
-            "tokens",
-            tuple(
-                sorted(
-                    {
-                        str(t).strip(HTML_SPACE_CHARACTERS).lower()
-                        for t in tokens
-                        if str(t).strip(HTML_SPACE_CHARACTERS)
-                    }
-                )
-            ),
-        )
+        tag_name = _policy_name(tag)
+        attr_name = _policy_name(attr)
+        if not tag_name or not attr_name:
+            raise ValueError("MergeAttrs requires a non-empty tag and attribute")
+        if isinstance(tokens, (str, bytes)):
+            raise TypeError("MergeAttrs.tokens must be a collection of strings")
+        normalized: set[str] = set()
+        for value in tokens:
+            if not isinstance(value, str):
+                raise TypeError("MergeAttrs tokens must be strings")
+            normalized.update(split_html_whitespace(value.lower()))
+        object.__setattr__(self, "tag", tag_name)
+        object.__setattr__(self, "attr", attr_name)
+        object.__setattr__(self, "tokens", tuple(sorted(normalized)))
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "callback", callback)
         object.__setattr__(self, "report", report)

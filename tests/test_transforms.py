@@ -1743,6 +1743,35 @@ class TestTransforms(unittest.TestCase):
                 assert doc.query("p")[0].attrs == {"class": f"{token} {added}"}
                 assert doc.query('[class~="alpha"]') == []
 
+    def test_mergeattrs_deduplicates_whitespace_separated_groups(self) -> None:
+        merge = MergeAttrs(" A ", attr=" REL ", tokens=["next prev", "prev", "next\tlast"])
+        doc = JustHTML('<a rel="Next next">ok</a>', fragment=True, transforms=[merge, merge])
+        assert doc.to_html() == '<a rel="next last prev">ok</a>'
+        with self.assertRaises(ValueError):
+            MergeAttrs("a", attr=" ", tokens=["next"])
+        with self.assertRaises(TypeError):
+            MergeAttrs("a", attr="rel", tokens=[None])
+
+    def test_transform_collections_reject_scalar_strings(self) -> None:
+        with self.assertRaises(TypeError):
+            MergeAttrs("a", attr="rel", tokens="next")
+        with self.assertRaises(TypeError):
+            DropAttrs("*", patterns="on*")
+        with self.assertRaises(TypeError):
+            Linkify(skip_tags="code")
+        with self.assertRaises(TypeError):
+            CollapseWhitespace(block_tags="pre")
+
+    def test_transform_tag_configuration_trims_names(self) -> None:
+        doc = JustHTML(
+            "<p>www.example.com</p><div> x   y </div>",
+            fragment=True,
+            transforms=[Linkify(skip_tags=[" P "]), CollapseWhitespace(skip_tags=[" DIV "])],
+        )
+        assert doc.to_html(pretty=False) == "<p>www.example.com</p><div> x   y </div>"
+        assert Linkify(extra_tlds=[" TEST "]).extra_tlds == {"test"}
+        assert CollapseWhitespace(block_tags=[" DIV "]).block_tags == {"div"}
+
     def test_mergeattrs_normalizes_ascii_whitespace(self) -> None:
         for space in ASCII_WHITESPACE:
             doc = JustHTML(
