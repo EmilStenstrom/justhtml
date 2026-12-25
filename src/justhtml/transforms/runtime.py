@@ -46,22 +46,20 @@ from .spec import DecideAction
 if TYPE_CHECKING:
     from justhtml.core.types import ParseError
 
-# Transform kinds whose runtime handling only ever assigns `node.attrs`, never
-# adds/removes/reorders nodes in any `children` list. This is the exhaustive
-# set of `kind` values a walk-transform can have (see the isinstance check
-# feeding `pending_walk` below) minus every kind whose handling can call
-# `children.pop`/`children[...] =`/`del children[...]` or invoke an arbitrary
-# caller-supplied callback that could do so itself ("drop", "unwrap",
-# "escape", "empty", "edit", "decide", "decide_chain",
-# "decide_elements_chain", "drop_foreign_namespaces", "linkify",
-# "collapse_whitespace", "drop_comments", "drop_doctype"). Selector matching
-# for THIS set may safely share one `SelectorQueryContext` across every node
-# in a walk: sharing while an unsafe kind is present is not safe, because a
-# structural mutation elsewhere in the walk (including via an arbitrary
-# "edit"/"decide" callback the framework has no visibility into) can silently
-# invalidate cached sibling/ancestor data a later match relies on.
+# These operations edit attributes or perform sanitizer mutations observed
+# by the walker. Arbitrary Edit/Decide callbacks still need per-node state.
 _SELECTOR_CONTEXT_SHAREABLE_KINDS = frozenset(
-    {"setattrs", "edit_attrs", "edit_attrs_chain", "strip_invisible_unicode", "merge_attr_tokens"}
+    {
+        "setattrs",
+        "edit_attrs",
+        "edit_attrs_chain",
+        "strip_invisible_unicode",
+        "merge_attr_tokens",
+        "decide_elements_chain",
+        "drop_foreign_namespaces",
+        "drop_comments",
+        "drop_doctype",
+    }
 )
 
 _NON_RENDERED_SIBLING_ELEMENTS = frozenset({"datalist", "link", "meta", "script", "style", "template"})
@@ -377,15 +375,25 @@ def apply_compiled_transforms(
                     (parent, 0, skip_linkify, skip_whitespace, foreign_context)
                 ]
 
-                # Only set when this walk's transforms are all in
-                # _SELECTOR_CONTEXT_SHAREABLE_KINDS (see its definition), so
-                # nothing here can invalidate cached sibling/ancestor data
-                # out from under a later match. None here means "don't share";
-                # SelectorMatcher(context=None, ...) creates its own context,
-                # matching the pre-existing per-node behavior exactly.
-                shared_selector_context = (
-                    SelectorQueryContext(limits=selector_limits) if can_share_selector_context else None
-                )
+                shared_matcher = None
+                positions: dict[int, tuple[Node | None, int]] | None = None
+                if can_share_selector_context:
+                    selectors = [
+                        t.selector_str
+                        for t in walk_transforms
+                        if isinstance(
+                            t, (_CompiledSelectorTransform, _CompiledEditAttrsTransform, _CompiledEditAttrsChain)
+                        )
+                        and t.selector is not None
+                    ]
+                    if selectors:
+                        # Earlier siblings are final in this preorder walk. Track
+                        # them even across removals, without indexing future nodes.
+                        if any("+" in s or "~" in s or ":" in s for s in selectors):
+                            positions = {}
+                        shared_matcher = SelectorMatcher(
+                            context=SelectorQueryContext(limits=selector_limits, walk_positions=positions)
+                        )
 
                 while stack:
                     parent, i, skip_linkify, skip_whitespace, foreign_context = stack[-1]
@@ -398,6 +406,14 @@ def apply_compiled_transforms(
                     name = node.name
                     is_special = name[0] == "#"
                     is_doctype = name == "!doctype"
+                    if positions is not None:
+                        prior = children[i - 1] if i else None
+                        index = 0
+                        if prior is not None:
+                            before_prior, index = positions[id(prior)]
+                            if prior.name.startswith("#") or prior.name == "!doctype":
+                                prior = before_prior
+                        positions[id(node)] = (prior, index if is_special or is_doctype else index + 1)
                     is_text = name == "#text"
                     is_comment = name in {"#comment", "#processing-instruction"}
                     if foreign_context:
@@ -413,7 +429,7 @@ def apply_compiled_transforms(
                             node_foreign_context = lowered in _FOREIGN_ROOT_TAGS
 
                     changed = False
-                    matcher: SelectorMatcher | None = None
+                    matcher: SelectorMatcher | None = shared_matcher
                     if created_start_index:
                         start_at = created_start_index.get(id(node), 0)
                     else:
@@ -468,8 +484,7 @@ def apply_compiled_transforms(
                                 if action is not DecideAction.KEEP:
                                     break
 
-                            if matcher is not None:
-                                matcher.tree_changed()
+                            # The sanitizer's KEEP decision does not modify the tree.
                             if action is DecideAction.KEEP:
                                 continue
 
@@ -492,7 +507,7 @@ def apply_compiled_transforms(
                             if not t.all_nodes:
                                 sel = t.selector
                                 if matcher is None:
-                                    matcher = SelectorMatcher(context=shared_selector_context, limits=selector_limits)
+                                    matcher = SelectorMatcher(limits=selector_limits)
                                 if not matcher.matches(node, sel):
                                     continue
                             for chain_func in t.funcs:
@@ -640,6 +655,8 @@ def apply_compiled_transforms(
                                             t.callback(node)
                                         t.report("Stripped invisible Unicode from text node", node=node)
                                         node.data = stripped_text
+                                        if shared_matcher is not None:
+                                            shared_matcher.tree_changed()
                                 continue
 
                             if is_special or is_doctype:
@@ -768,7 +785,7 @@ def apply_compiled_transforms(
                             if not t.all_nodes:
                                 sel = t.selector
                                 if matcher is None:
-                                    matcher = SelectorMatcher(context=shared_selector_context, limits=selector_limits)
+                                    matcher = SelectorMatcher(limits=selector_limits)
                                 if not matcher.matches(node, sel):
                                     continue
                             new_attrs = t.func(node)
@@ -887,6 +904,8 @@ def apply_compiled_transforms(
                         break
 
                     if changed:
+                        if shared_matcher is not None:
+                            shared_matcher.tree_changed()
                         continue
 
                     stack[-1] = (parent, i + 1, skip_linkify, skip_whitespace, foreign_context)

@@ -1,8 +1,9 @@
 import unittest
-from time import perf_counter
+from unittest.mock import patch
 
 from justhtml import JustHTML, SanitizationPolicy, UrlRule, to_html
 from justhtml.dom import Element, Node, Text
+from justhtml.selector import SelectorError, SelectorLimits, SelectorQueryContext
 from justhtml.transforms import (
     AllowlistAttrs,
     AllowStyleAttrs,
@@ -455,29 +456,81 @@ class TestTransformSanitizationAndEscaping(unittest.TestCase):
 
 
 class TestTransformStructuralMatching(unittest.TestCase):
-    def test_edit_attrs_structural_selector_scales_linearly(self):
-        # EditAttrs never mutates tree structure, so nth-child matching may
-        # share cached sibling data across nodes instead of recomputing it
-        # from scratch for every one. Previously this was quadratic.
-        def mark(node):
-            attrs = dict(node.attrs)
-            attrs["marked"] = "1"
-            return attrs
+    def test_structural_matching_has_linear_work_across_the_walk(self):
+        # Count work across *all* contexts so a new budget per node cannot
+        # hide repeated sibling scans. Include removals between candidates.
+        tick = SelectorQueryContext.tick
 
-        html = "<p>x</p>" * 4000
-        JustHTML(html, fragment=True, transforms=[EditAttrs("p:nth-child(2n)", mark)], sanitize=False)
-        start = perf_counter()
-        doc = JustHTML(html, fragment=True, transforms=[EditAttrs("p:nth-child(2n)", mark)], sanitize=False)
-        elapsed = perf_counter() - start
-        self.assertLess(elapsed, 2.0)
-        self.assertEqual(doc.to_text(separator="").count("x"), 4000)
+        def count(context, steps=1):
+            nonlocal work
+            work += steps
+            tick(context, steps)
+
+        size = 300
+        cases = (("li ~ li", size - 1), ("em ~ li", 0), ("li + li", size - 1), ("li:nth-child(even)", size // 2))
+        for sanitize, gap in ((False, ""), (True, ""), (True, "x<!--gap--><script>drop</script>")):
+            for selector, expected in cases:
+                for transform in (SetAttrs(selector, id="hit"), EditAttrs(selector, lambda node: {"id": "hit"})):
+                    with self.subTest(sanitize=sanitize, gap=gap, selector=selector, transform=type(transform)):
+                        work = 0
+                        with patch.object(SelectorQueryContext, "tick", count):
+                            doc = JustHTML(
+                                "<ul>" + ("<li></li>" + gap) * size + "</ul>",
+                                transforms=[transform],
+                                sanitize=sanitize,
+                            )
+                        assert len(doc.query("#hit")) == expected
+                        assert work < 12 * size, work
+
+    def test_sanitization_invalidates_content_dependent_prefixes(self):
+        doc = JustHTML(
+            "<div><p>a</p><script>gone</script><p>b</p></div>",
+            fragment=True,
+            transforms=[SetAttrs("div:contains(gone) p", id="hit")],
+        )
+        assert [node.to_text() for node in doc.query("#hit")] == ["a"]
+
+    def test_selector_uses_sanitized_text_of_previous_sibling(self):
+        doc = JustHTML(
+            "<p>a\u200bb</p><p>c</p>",
+            fragment=True,
+            transforms=[SetAttrs("p:contains(ab)", title="before"), SetAttrs("p:contains(ab) + p", id="hit")],
+        )
+        assert [node.to_text() for node in doc.query("#hit")] == ["c"]
+        assert not doc.query("[title=before]")
+
+    def test_chained_editors_with_a_structural_transform(self):
+        doc = JustHTML(
+            "<p>x</p><span>y</span>",
+            fragment=True,
+            sanitize=False,
+            transforms=[
+                EditAttrs("p", lambda node: {"id": "hit"}),
+                EditAttrs("p", lambda node: {**node.attrs, "title": "done"}),
+                Drop("span"),
+            ],
+        )
+        assert doc.to_html(pretty=False) == '<p id="hit" title="done">x</p>'
+
+    def test_sanitizer_removals_update_positions_and_siblings(self):
+        doc = JustHTML(
+            "<ul><li>a</li><script>drop</script><unknown><li>b</li></unknown><li>c</li></ul>",
+            transforms=[SetAttrs("li:nth-child(2)", id="second"), SetAttrs("li + li", title="adjacent")],
+        )
+        assert [node.to_text() for node in doc.query("#second")] == ["b"]
+        assert [node.to_text() for node in doc.query("[title=adjacent]")] == ["b", "c"]
+
+    def test_sanitizer_changes_do_not_reset_the_selector_budget(self):
+        policy = SanitizationPolicy(
+            allowed_tags={"p"}, allowed_attributes={}, selector_limits=SelectorLimits(max_match_steps=20)
+        )
+        with self.assertRaisesRegex(SelectorError, "match budget"):
+            JustHTML(
+                "<p></p><script></script>" * 20, fragment=True, policy=policy, transforms=[SetAttrs("p", id="hit")]
+            )
 
     def test_edit_attrs_nth_child_correct_with_mixed_structural_transform(self):
-        # A structurally-mutating transform (Drop) earlier in the same pipeline
-        # must still be reflected in EditAttrs's nth-child results: sharing the
-        # selector-matching cache is only enabled when every transform in the
-        # walk is provably attribute-only, so this falls back to the always-
-        # correct per-node behavior instead of using a stale cache.
+        # Drop can remove an earlier sibling in the same pass.
         marked: list[str] = []
 
         def mark(node):

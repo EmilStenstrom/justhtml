@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Performance
+
+- Avoid repeated sibling scans in attribute transforms such as `SetAttrs("li ~ li", ...)`, including when the default sanitizer runs in the same pass.
+
 ### Fixed
 
 - Match nested descendants and try earlier ancestors and siblings when the nearest candidate fails the rest of a selector. Thanks to @ardazeybek-dev for reporting the descendant cache bug in #109.

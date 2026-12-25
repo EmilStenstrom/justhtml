@@ -745,6 +745,9 @@ class SelectorQueryContext:
     """Per-query selector state shared by matcher helpers."""
 
     limits: SelectorLimits = DEFAULT_SELECTOR_LIMITS
+    # Preorder transform walks know each node's previous element and 1-based position.
+    walk_positions: dict[int, tuple[Any | None, int]] | None = None
+    mutable_prefixes: list[dict[int, bool]] = field(default_factory=list)
     prefix_cache: dict[tuple[ComplexSelector, int, int], dict[int, bool]] = field(default_factory=dict)
     attribute_token_cache: dict[str, frozenset[str]] = field(default_factory=dict)
     node_attr_cache: dict[int, NodeAttributeData] = field(default_factory=dict)
@@ -798,8 +801,16 @@ class SelectorMatcher:
         context = self._context
         context.node_attr_cache.clear()
         context.parent_data_cache.clear()
-        context.prefix_cache.clear()
         context.text_content_cache.clear()
+        if context.walk_positions is None:
+            context.prefix_cache.clear()
+            return
+
+        # Sanitization changes the current node or its unvisited suffix.
+        # Earlier elements keep their tags, attributes and predecessors, but
+        # pseudo-classes may depend on later siblings or descendant content.
+        for cache in context.mutable_prefixes:
+            cache.clear()
 
     def _unquote_pseudo_arg(self, arg: str) -> str:
         arg = arg.strip(HTML_SPACE_CHARACTERS)
@@ -858,6 +869,13 @@ class SelectorMatcher:
                 cache = self._context.prefix_cache.get(key)
                 if cache is None:
                     cache = self._context.prefix_cache[key] = {}
+                    # Classify once, even if sanitization repeatedly changes the tree.
+                    if self._context.walk_positions is not None and any(
+                        simple.type == SimpleSelector.TYPE_PSEUDO
+                        for _, compound in parts[:i]
+                        for simple in compound.selectors
+                    ):
+                        self._context.mutable_prefixes.append(cache)
                 choices.append((i, node, cache, set()))
 
             # Resume the nearest choice. Cache whether the *whole* prefix
@@ -892,7 +910,7 @@ class SelectorMatcher:
     def _can_match_sibling(self, node: Any, compound: CompoundSelector) -> bool:
         # Avoid allocating a prefix cache per selector for an absent tag.
         first = compound.selectors[0]
-        if first.type != SimpleSelector.TYPE_TAG:
+        if self._context.walk_positions is not None or first.type != SimpleSelector.TYPE_TAG:
             return True
         return (
             node.parent is not None
@@ -1206,6 +1224,9 @@ class SelectorMatcher:
         return None  # node not in parent.children (detached)
 
     def _previous_element_sibling(self, node: Any) -> Any | None:
+        positions = self._context.walk_positions
+        if positions is not None and id(node) in positions:
+            return positions[id(node)][0]
         parent = node.parent
         if not parent:
             return None
@@ -1347,6 +1368,9 @@ class SelectorMatcher:
             return False
         a, b = parsed
 
+        positions = self._context.walk_positions
+        if not from_end and positions is not None and id(node) in positions:
+            return self._matches_nth(positions[id(node)][1], a, b)
         index = self._element_index_map(parent).get(id(node))
         if index is None:
             return False
