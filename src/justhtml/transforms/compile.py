@@ -16,7 +16,14 @@ from justhtml.sanitizer.attributes import _attribute_rules_with_values, _merge_a
 from justhtml.sanitizer.rawtext import _RAWTEXT_SERIALIZATION_ELEMENTS
 from justhtml.sanitizer.url import _URL_SINK_ATTRS, _sanitize_url_sink_value, _url_sink_kind_for_attr
 from justhtml.sanitizer.values import _matches_value_rules
-from justhtml.selector import DEFAULT_SELECTOR_LIMITS, SelectorLimits, SelectorList, SimpleSelector, parse_selector
+from justhtml.selector import (
+    DEFAULT_SELECTOR_LIMITS,
+    SelectorLimits,
+    SelectorList,
+    SimpleSelector,
+    _is_simple_tag_selector,
+    parse_selector,
+)
 
 from . import (
     CompiledTransform,
@@ -1085,7 +1092,12 @@ def _compile_drop_doctype_transform(t: DropDoctype) -> _CompiledDropDoctypeTrans
 
 
 def _append_compiled_transform(compiled: list[CompiledTransform], item: CompiledTransform) -> None:
-    if compiled and isinstance(item, _CompiledEditAttrsTransform):
+    # An attribute edit can change whether the next selector still matches.
+    if (
+        compiled
+        and isinstance(item, _CompiledEditAttrsTransform)
+        and (item.all_nodes or _is_simple_tag_selector(item.selector_str))
+    ):
         prev = compiled[-1]
         if isinstance(prev, _CompiledEditAttrsChain):
             if prev.selector_str == item.selector_str and prev.all_nodes == item.all_nodes:

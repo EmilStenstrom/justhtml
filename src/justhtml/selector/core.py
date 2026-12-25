@@ -788,6 +788,19 @@ class SelectorMatcher:
     ) -> None:
         self._context = context or SelectorQueryContext(limits=limits)
 
+    def attributes_changed(self, node: Any) -> None:
+        # A preorder transform only edits the current node. Prefix searches
+        # visit ancestors and earlier siblings, never future nodes.
+        self._context.node_attr_cache.pop(id(node), None)
+
+    def tree_changed(self) -> None:
+        # Keep the remaining work budget across callbacks and structural edits.
+        context = self._context
+        context.node_attr_cache.clear()
+        context.parent_data_cache.clear()
+        context.prefix_cache.clear()
+        context.text_content_cache.clear()
+
     def _unquote_pseudo_arg(self, arg: str) -> str:
         arg = arg.strip(HTML_SPACE_CHARACTERS)
         if len(arg) >= 2 and arg[0] == arg[-1] and arg[0] in ('"', "'"):

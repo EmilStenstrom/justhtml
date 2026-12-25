@@ -16,6 +16,7 @@ from justhtml.transforms import (
     EditAttrs,
     EditDocument,
     Empty,
+    MergeAttrs,
     Sanitize,
     SetAttrs,
     Unwrap,
@@ -26,6 +27,47 @@ from justhtml.transforms import (
 
 
 class TestTransformCallbacksAndAttributeFilters(unittest.TestCase):
+    def test_selectors_see_merged_tokens_and_sanitized_attributes(self):
+        for transform, selector in ((MergeAttrs("p", attr="class", tokens=["b"]), ".b"), (Sanitize(), "[title=ab]")):
+            with self.subTest(selector=selector):
+                doc = JustHTML(
+                    '<p class="a" title="a\u200bb"></p>',
+                    fragment=True,
+                    sanitize=False,
+                    transforms=[SetAttrs(".a[title]", id="before"), transform, SetAttrs(selector, id="after")],
+                )
+                assert doc.query("#after")
+
+    def test_selectors_see_prior_attribute_edits(self):
+        for selector in (".new > i", "[class=new] > i", ".new i", ".new + i", ".new ~ i", ".new"):
+            with self.subTest(selector=selector):
+                doc = JustHTML(
+                    '<i></i><div class="old"><i></i></div><i></i>',
+                    fragment=True,
+                    sanitize=False,
+                    transforms=[EditAttrs(".old", lambda n: {"class": "new"}), SetAttrs(selector, id="hit")],
+                )
+                assert len(doc.query(selector)) == 1
+                assert doc.query("#hit") == doc.query(selector)
+
+    def test_consecutive_editors_recheck_their_selector(self):
+        doc = JustHTML(
+            '<div class="old"></div>',
+            fragment=True,
+            sanitize=False,
+            transforms=[EditAttrs(".old", lambda n: {"class": "new"}), EditAttrs(".old", lambda n: {"id": "wrong"})],
+        )
+        assert doc.query(".new")
+
+    def test_selector_after_tree_edit(self):
+        doc = JustHTML(
+            "<p>before</p>",
+            fragment=True,
+            sanitize=False,
+            transforms=[Empty("p:contains(before)"), SetAttrs("p:contains(before)", id="wrong")],
+        )
+        assert not doc.query("#wrong")
+
     def test_bulk_drop_preserves_foreign_case(self):
         doc = JustHTML(
             "<svg><linearGradient/><path/></svg><div></div>",

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match nested descendants and try earlier ancestors and siblings when the nearest candidate fails the rest of a selector. Thanks to @ardazeybek-dev for reporting the descendant cache bug in #109.
 - Keep document and fragment nodes out of element selectors, handle quoted parentheses in functional pseudo-classes, and respect HTML and SVG case rules for selector names and attribute values.
 - Preserve non-ASCII letters in parsed tag and attribute names in both the DOM and event stream.
+- Recheck selector targets after earlier transforms edit attributes or tree content.
 
 ## [3.21.1] - 2026-12-25
 

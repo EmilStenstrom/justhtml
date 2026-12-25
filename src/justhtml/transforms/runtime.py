@@ -468,6 +468,8 @@ def apply_compiled_transforms(
                                 if action is not DecideAction.KEEP:
                                     break
 
+                            if matcher is not None:
+                                matcher.tree_changed()
                             if action is DecideAction.KEEP:
                                 continue
 
@@ -497,6 +499,8 @@ def apply_compiled_transforms(
                                 chain_out = chain_func(node)
                                 if chain_out is not None:
                                     node.attrs = chain_out
+                                    if matcher is not None:
+                                        matcher.attributes_changed(node)
                             continue
 
                         if k == "merge_attr_tokens":
@@ -526,6 +530,8 @@ def apply_compiled_transforms(
                                             if attr_key != t.attr:
                                                 attrs.pop(attr_key, None)
                                         attrs[t.attr] = normalized
+                                        if matcher is not None:
+                                            matcher.attributes_changed(node)
                                         if t.callback is not None:
                                             t.callback(node)
                                         if t.report is not None:
@@ -659,6 +665,8 @@ def apply_compiled_transforms(
                                 changed_keys.append(attr_name)
 
                             if changed_keys is not None:
+                                if matcher is not None:
+                                    matcher.attributes_changed(node)
                                 if t.callback is not None:
                                     t.callback(node)
                                 attrs_list = ", ".join(changed_keys)
@@ -697,6 +705,8 @@ def apply_compiled_transforms(
                                     continue
                                 action = t.callback(node)
 
+                            if matcher is not None:
+                                matcher.tree_changed()
                             if action is DecideAction.KEEP:
                                 continue
 
@@ -734,6 +744,8 @@ def apply_compiled_transforms(
                                     if action is not DecideAction.KEEP:
                                         break
 
+                            if matcher is not None:
+                                matcher.tree_changed()
                             if action is DecideAction.KEEP:
                                 continue
 
@@ -762,6 +774,8 @@ def apply_compiled_transforms(
                             new_attrs = t.func(node)
                             if new_attrs is not None:
                                 node.attrs = new_attrs
+                                if matcher is not None:
+                                    matcher.attributes_changed(node)
                             continue
 
                         if is_special or is_doctype:
@@ -783,6 +797,7 @@ def apply_compiled_transforms(
                                     attrs[key] = new_val
                                     changed_any = True
                             if changed_any:
+                                matcher.attributes_changed(node)
                                 if t.callback is not None:
                                     t.callback(node)
                                 if t.report is not None:
@@ -795,6 +810,7 @@ def apply_compiled_transforms(
                         if t.kind == "edit":
                             cb = t.payload
                             cb(node)
+                            matcher.tree_changed()
                             continue
 
                         if t.kind == "empty":
@@ -810,6 +826,7 @@ def apply_compiled_transforms(
                                     child.parent = None
                                 tc.children = []
                             if had_children:
+                                matcher.tree_changed()
                                 if t.callback is not None:
                                     t.callback(node)
                                 if t.report is not None:
