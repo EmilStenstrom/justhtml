@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.22.0] - 2026-12-25
+
 ### Performance
 
 - Avoid repeated sibling scans in attribute transforms such as `SetAttrs("li ~ li", ...)`, including when the default sanitizer runs in the same pass.
