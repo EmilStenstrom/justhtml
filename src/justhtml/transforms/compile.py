@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from justhtml.core.constants import HTML_SPACE_CHARACTERS
+from justhtml.core.text import ascii_case_fold
 from justhtml.sanitizer import DEFAULT_POLICY, Regex, SanitizationPolicy, UrlPolicy, _sanitize_inline_style
 from justhtml.sanitizer.attributes import _attribute_rules_with_values, _merge_attribute_value_rules
 from justhtml.sanitizer.rawtext import _RAWTEXT_SERIALIZATION_ELEMENTS
@@ -463,15 +464,17 @@ def _compile_drop_transform(t: Drop, parse: Callable[[str], ParsedSelector]) -> 
         simple = entry.parts[0][1].selectors
         if len(entry.parts) != 1 or len(simple) != 1 or simple[0].type != SimpleSelector.TYPE_TAG:
             break
-        tag_names.add(cast("str", simple[0].name).lower())
+        tag_names.add(cast("str", simple[0].name))
     else:
-        tags = frozenset(tag_names)
+        tags = frozenset(ascii_case_fold(name) for name in tag_names)
+        foreign_tags = frozenset(tag_names)
         on_drop = t.callback
         on_report = t.report
 
         def _drop_if_tag(
             node: Node,
             tags: frozenset[str] = tags,
+            foreign_tags: frozenset[str] = foreign_tags,
             selector_str: str = selector_str,
             on_drop: NodeCallback | None = on_drop,
             on_report: ReportCallback | None = on_report,
@@ -479,8 +482,8 @@ def _compile_drop_transform(t: Drop, parse: Callable[[str], ParsedSelector]) -> 
             name = node.name
             if name.startswith("#") or name == "!doctype":
                 return Decide.KEEP
-            tag = str(name).lower()
-            if tag not in tags:
+            tag = ascii_case_fold(name) if node.namespace == "html" else name
+            if tag not in (tags if node.namespace == "html" else foreign_tags):
                 return Decide.KEEP
             if on_drop is not None:
                 on_drop(node)

@@ -26,6 +26,15 @@ from justhtml.transforms import (
 
 
 class TestTransformCallbacksAndAttributeFilters(unittest.TestCase):
+    def test_bulk_drop_preserves_foreign_case(self):
+        doc = JustHTML(
+            "<svg><linearGradient/><path/></svg><div></div>",
+            fragment=True,
+            sanitize=False,
+            transforms=[Drop("lineargradient, path, DIV")],
+        )
+        assert [node.name for node in doc.query("*")] == ["svg", "linearGradient"]
+
     def test_transforms_descend_into_special_containers(self):
         root = Element("root", {}, "html")
         special = Node("#container")

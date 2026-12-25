@@ -9,10 +9,28 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from justhtml.core.constants import HTML_SPACE_CHARACTERS
+from justhtml.core.text import ascii_case_fold
 from justhtml.core.whitespace import split_html_whitespace
 
 if TYPE_CHECKING:
     from justhtml.dom import NodeType, QueryMatch
+
+
+# HTML §4.16.2. Foreign element and attribute names retain their spelling.
+_CASE_INSENSITIVE_VALUES = frozenset(
+    "accept accept-charset align alink axis bgcolor charset checked clear codetype color compact declare defer "
+    "dir direction disabled enctype face frame hreflang http-equiv lang language link media method multiple nohref "
+    "noresize noshade nowrap readonly rel rev rules scope scrolling selected shape target text type valign valuetype "
+    "vlink".split()
+)
+
+
+def _matches_tag(node: Any, tag: str) -> bool:
+    if node.name == tag:
+        return True
+    return (
+        node.namespace == "html" and len(node.name) == len(tag) and ascii_case_fold(node.name) == ascii_case_fold(tag)
+    )
 
 
 class SelectorError(ValueError):
@@ -308,6 +326,9 @@ class SelectorTokenizer:
                     arg_start = self.pos
                     while self.pos < self.length and paren_depth > 0:
                         c = self.selector[self.pos]
+                        if c in ("'", '"'):
+                            self._read_string(c)
+                            continue
                         if c == "(":
                             paren_depth += 1
                         elif c == ")":
@@ -328,7 +349,7 @@ class SelectorTokenizer:
             # Tag name
             if self._is_name_start(ch):
                 name = self._read_name()
-                tokens.append(Token(TokenType.TAG, name.lower()))  # Tags are case-insensitive
+                tokens.append(Token(TokenType.TAG, name))
                 continue
 
             raise SelectorError(f"Unexpected character {ch!r} at position {self.pos}")
@@ -662,7 +683,6 @@ class SelectorParser:
         self._expect(TokenType.ATTR_START)
 
         attr_name = self._expect(TokenType.TAG).value
-        attr_name = attr_name.lower() if attr_name else attr_name
 
         token = self._peek()
         if token.type == TokenType.ATTR_END:
@@ -712,7 +732,6 @@ class ParentSelectorData:
     """Cached selector-relevant child and sibling data for one parent."""
 
     element_children: list[Any]
-    element_child_names: frozenset[str]
     element_index: dict[int, int]
     first_by_type: dict[str, Any]
     is_empty: bool
@@ -726,12 +745,11 @@ class SelectorQueryContext:
     """Per-query selector state shared by matcher helpers."""
 
     limits: SelectorLimits = DEFAULT_SELECTOR_LIMITS
-    ancestor_match_cache: dict[tuple[int, int], dict[int, Any | None]] = field(default_factory=dict)
+    prefix_cache: dict[tuple[ComplexSelector, int, int], dict[int, bool]] = field(default_factory=dict)
     attribute_token_cache: dict[str, frozenset[str]] = field(default_factory=dict)
     node_attr_cache: dict[int, NodeAttributeData] = field(default_factory=dict)
     parent_data_cache: dict[int, ParentSelectorData] = field(default_factory=dict)
     nth_expression_cache: dict[str | None, tuple[int, int] | None] = field(default_factory=dict)
-    previous_match_cache: dict[tuple[int, int, int], dict[int, Any | None]] = field(default_factory=dict)
     text_content_cache: dict[int, str] = field(default_factory=dict)
     _remaining_match_steps: int = field(init=False)
     _remaining_match_bytes: int = field(init=False)
@@ -804,60 +822,86 @@ class SelectorMatcher:
         if not parts:
             return False
 
-        # Start with the rightmost part
-        combinator, compound = parts[-1]
-        if not self._matches_compound(node, compound, depth=depth):
+        i = len(parts) - 1
+        if not self._matches_compound(node, parts[i][1], depth=depth):
             return False
 
-        # Work backwards through the chain
-        current = node
-        for i in range(len(parts) - 2, -1, -1):
-            combinator, compound = parts[i + 1]
-            prev_compound = parts[i][1]
+        if not i:
+            return True
 
-            if combinator == " ":  # Descendant
-                ancestor = self._closest_matching_ancestor(current, prev_compound, depth=depth)
-                if ancestor is None:
-                    return False
-                current = ancestor
+        # A choice is suspended while we check the rest of the prefix. Only
+        # descendant and general sibling combinators have alternatives.
+        choices: list[tuple[int, Any, dict[int, bool], set[int]]] = []
+        while i:
+            op = parts[i][0]
+            left = parts[i - 1][1]
+            if op in (">", "+"):
+                node = node.parent if op == ">" else self._previous_element_sibling(node)
+                if node is not None and self._matches_compound(node, left, depth=depth):
+                    i -= 1
+                    continue
+            elif op == " " or self._can_match_sibling(node, left):
+                key = (selector, i, depth)
+                cache = self._context.prefix_cache.get(key)
+                if cache is None:
+                    cache = self._context.prefix_cache[key] = {}
+                choices.append((i, node, cache, set()))
 
-            elif combinator == ">":  # Child
-                parent = current.parent
-                if not parent or not self._matches_compound(parent, prev_compound, depth=depth):
-                    return False
-                current = parent
+            # Resume the nearest choice. Cache whether the *whole* prefix
+            # matches at or beyond a candidate, including the candidate itself.
+            while choices:
+                i, current, cache, path = choices[-1]
+                node = current.parent if parts[i][0] == " " else self._previous_element_sibling(current)
+                candidate = id(node)
+                if node is not None and candidate not in path:
+                    known = cache.get(candidate)
+                    if known is None:
+                        path.add(candidate)
+                        choices[-1] = (i, node, cache, path)
+                        if self._matches_compound(node, parts[i - 1][1], depth=depth):
+                            i -= 1
+                            break
+                        continue
+                    if known:
+                        i = 0
+                        break
+                choices.pop()
+                for visited in path:
+                    cache[visited] = False
+            else:
+                return False
 
-            elif combinator == "+":  # Adjacent sibling
-                sibling = self._previous_element_sibling(current)
-                if not sibling or not self._matches_compound(sibling, prev_compound, depth=depth):
-                    return False
-                current = sibling
-
-            else:  # combinator == "~" - General sibling
-                sibling = self._previous_matching_sibling(current, prev_compound, depth=depth)
-                if sibling is None:
-                    return False
-                current = sibling
-
+        for _, _, cache, path in choices:
+            for visited in path:
+                cache[visited] = True
         return True
+
+    def _can_match_sibling(self, node: Any, compound: CompoundSelector) -> bool:
+        # Avoid allocating a prefix cache per selector for an absent tag.
+        first = compound.selectors[0]
+        if first.type != SimpleSelector.TYPE_TAG:
+            return True
+        return (
+            node.parent is not None
+            and ascii_case_fold(first.name or "") in self._parent_data(node.parent).first_by_type
+        )
 
     def _matches_compound(self, node: Any, compound: CompoundSelector, *, depth: int = 0) -> bool:
         """Match a compound selector (all simple selectors must match)."""
-        return all(self._matches_simple(node, simple, depth=depth) for simple in compound.selectors)
+        for simple in compound.selectors:
+            if not self._matches_simple(node, simple, depth=depth):
+                return False
+        return True
 
     def _matches_simple(self, node: Any, selector: SimpleSelector, *, depth: int = 0) -> bool:
         """Match a simple selector against a node."""
         self._context.tick()
-        # Non-element nodes only match explicit pseudo-classes (e.g. :comment)
         if not hasattr(node, "name"):
             return False
-        # No selector, including pseudo-classes such as :not(*), matches the doctype.
-        if node.name == "!doctype":
-            return False
-        if node.name.startswith("#"):
-            if selector.type == SimpleSelector.TYPE_PSEUDO:
-                return self._matches_pseudo(node, selector, depth=depth)
-            return False
+        if node.name.startswith("#") or node.name == "!doctype":
+            return bool(
+                node.name == "#comment" and selector.type == SimpleSelector.TYPE_PSEUDO and selector.name == "comment"
+            )
 
         sel_type = selector.type
 
@@ -865,10 +909,7 @@ class SelectorMatcher:
             return True
 
         if sel_type == SimpleSelector.TYPE_TAG:
-            # HTML tag names are case-insensitive
-            selector_name = selector.name or ""
-            node_name = node.name
-            return bool(node_name == selector_name or node_name.lower() == selector_name)
+            return _matches_tag(node, selector.name or "")
 
         if sel_type == SimpleSelector.TYPE_ID:
             node_id = node.attrs.get("id", "") if node.attrs else ""
@@ -903,7 +944,9 @@ class SelectorMatcher:
 
     def _matches_attribute(self, node: Any, selector: SimpleSelector) -> bool:
         """Match an attribute selector."""
-        attr_name = selector.name or ""  # Attribute names are normalized during parsing.
+        attr_name = selector.name or ""
+        if node.namespace == "html":
+            attr_name = ascii_case_fold(attr_name)
         if attr_name == "class" and selector.operator == "~=":
             return (selector.value or "") in self._class_tokens(node)
         attr_value = self._lowercase_attrs(node).get(attr_name)
@@ -917,6 +960,10 @@ class SelectorMatcher:
 
         value = selector.value or ""
         op = selector.operator
+        if node.namespace == "html" and attr_name in _CASE_INSENSITIVE_VALUES:
+            self._context.tick_bytes(len(attr_value) + len(value))
+            attr_value = ascii_case_fold(attr_value)
+            value = ascii_case_fold(value)
 
         if op == "=":
             self._context.tick_bytes(len(attr_value) + len(value))
@@ -955,7 +1002,7 @@ class SelectorMatcher:
         if data.attrs_lower is None:
             attrs_lower: dict[str, str] = {}
             for name, value in node.attrs.items():
-                name_str = name.lower()
+                name_str = ascii_case_fold(name) if node.namespace == "html" else name
                 value_str = "" if value is None else value
                 self._context.tick_bytes(len(name_str) + len(value_str))
                 attrs_lower[name_str] = value_str
@@ -1029,10 +1076,9 @@ class SelectorMatcher:
             return self._is_empty(node)
 
         if name == "root":
-            # Root is the html element (or document root's first element child)
             parent = node.parent
             if parent and hasattr(parent, "name"):
-                return parent.name in ("#document", "#document-fragment")
+                return bool(parent.name == "#document")
             return False
 
         if name == "contains":
@@ -1088,7 +1134,6 @@ class SelectorMatcher:
             return cached
 
         element_children: list[Any] = []
-        element_child_names: set[str] = set()
         element_index: dict[int, int] = {}
         first_by_type: dict[str, Any] = {}
         last_by_type: dict[str, Any] = {}
@@ -1110,8 +1155,7 @@ class SelectorMatcher:
 
             is_empty = False
             element_children.append(child)
-            child_name = child.name.lower()
-            element_child_names.add(child_name)
+            child_name = ascii_case_fold(child.name)
             element_index[id(child)] = len(element_children)
             type_count = type_counts.get(child_name, 0) + 1
             type_counts[child_name] = type_count
@@ -1122,7 +1166,6 @@ class SelectorMatcher:
 
         cached = ParentSelectorData(
             element_children=element_children,
-            element_child_names=frozenset(element_child_names),
             element_index=element_index,
             first_by_type=first_by_type,
             is_empty=is_empty,
@@ -1155,80 +1198,6 @@ class SelectorMatcher:
             return None
 
         return self._parent_data(parent).previous_sibling.get(id(node))
-
-    def _previous_matching_sibling(self, node: Any, compound: CompoundSelector, *, depth: int) -> Any | None:
-        parent = node.parent
-        if not parent:
-            return None
-
-        required_tag = self._compound_tag_name(compound)
-        if required_tag is not None and required_tag not in self._element_child_names(parent):
-            return None
-
-        cache_key = (id(parent), id(compound), depth)
-        cached = self._context.previous_match_cache.get(cache_key)
-        if cached is None:
-            cached = {}
-            last_match: Any | None = None
-            for child in parent.children:
-                self._context.tick()
-                cached[id(child)] = last_match
-                if (
-                    not child.name.startswith("#")
-                    and child.name != "!doctype"
-                    and self._matches_compound(child, compound, depth=depth)
-                ):
-                    last_match = child
-            self._context.previous_match_cache[cache_key] = cached
-
-        return cached.get(id(node))
-
-    def _compound_tag_name(self, compound: CompoundSelector) -> str | None:
-        for simple in compound.selectors:
-            if simple.type == SimpleSelector.TYPE_TAG and simple.name:
-                return simple.name
-        return None
-
-    def _element_child_names(self, parent: Any) -> frozenset[str]:
-        if not parent or not parent.has_child_nodes():
-            return frozenset()
-
-        return self._parent_data(parent).element_child_names
-
-    def _closest_matching_ancestor(self, node: Any, compound: CompoundSelector, *, depth: int) -> Any | None:
-        cache_key = (id(compound), depth)
-        cached = self._context.ancestor_match_cache.get(cache_key)
-        if cached is None:
-            cached = {}
-            self._context.ancestor_match_cache[cache_key] = cached
-
-        node_key = id(node)
-        if node_key in cached:
-            return cached[node_key]
-
-        path: list[Any] = []
-        visited: set[int] = {id(node)}
-        ancestor = node.parent
-        found: Any | None = None
-        while ancestor:
-            self._context.tick()
-            ancestor_key = id(ancestor)
-            if ancestor_key in visited:
-                break
-            visited.add(ancestor_key)
-            if ancestor_key in cached:
-                found = cached[ancestor_key]
-                break
-            if self._matches_compound(ancestor, compound, depth=depth):
-                found = ancestor
-                break
-            path.append(ancestor)
-            ancestor = ancestor.parent
-
-        cached[node_key] = found
-        for path_node in path:
-            cached[id(path_node)] = found
-        return found
 
     def _text_content(self, node: Any) -> str:
         self._context.tick()
@@ -1320,7 +1289,7 @@ class SelectorMatcher:
         parent = node.parent
         if not parent:
             return False
-        node_name = node.name.lower()
+        node_name = ascii_case_fold(node.name)
         first_by_type, _, _ = self._type_position_data(parent)
         return first_by_type.get(node_name) is node
 
@@ -1329,7 +1298,7 @@ class SelectorMatcher:
         parent = node.parent
         if not parent:
             return False
-        node_name = node.name.lower()
+        node_name = ascii_case_fold(node.name)
         _, last_by_type, _ = self._type_position_data(parent)
         return last_by_type.get(node_name) is node
 
@@ -1388,7 +1357,7 @@ class SelectorMatcher:
         if type_index is None:
             return False
         if from_end:
-            type_index = type_index_by_node[id(last_by_type[node.name.lower()])] - type_index + 1
+            type_index = type_index_by_node[id(last_by_type[ascii_case_fold(node.name)])] - type_index + 1
         return self._matches_nth(type_index, a, b)
 
 
@@ -1465,7 +1434,7 @@ def _selector_allows_non_elements(selector: ParsedSelector | CompoundSelector | 
 
 def _query_descendants_tag(
     node: Any,
-    tag_lower: str,
+    tag_name: str,
     results: list[QueryMatch],
     context: SelectorQueryContext | None = None,
 ) -> None:
@@ -1494,7 +1463,7 @@ def _query_descendants_tag(
 
         name = current.name
         if not name.startswith("#"):
-            if name == tag_lower or name.lower() == tag_lower:
+            if _matches_tag(current, tag_name):
                 results_append(current)
 
         children = current.children
@@ -1536,7 +1505,7 @@ def query(root: NodeType, selector_string: str) -> list[QueryMatch]:
     context = SelectorQueryContext()
 
     if _is_simple_tag_selector(selector_string):
-        _query_descendants_tag(root, selector_string.lower(), results, context)
+        _query_descendants_tag(root, selector_string, results, context)
         return results
 
     selector = parse_selector(selector_string)

@@ -1204,6 +1204,18 @@ class TestPseudoClassCoverage(SelectorTestCase):
 class TestComplexCombinatorCoverage(SelectorTestCase):
     """Tests for complex combinator edge cases."""
 
+    def test_fragment_is_never_an_element(self):
+        doc = JustHTML("<p>x</p><!--y-->", fragment=True, sanitize=False)
+        assert not doc.query(":root, :not(.missing) > p, :not(.missing) p")
+        assert [node.name for node in doc.query(":not(.missing), :comment")] == ["p", "#comment"]
+
+    def test_nested_candidates_in_subtree_queries(self):
+        doc = JustHTML('<div id="a"><p id="b"><i id="c"></i></p><div id="d"><div id="e"></div></div></div>')
+        root = doc.query_one("#a")
+        for selector, expected in (("div *", "bcde"), ("div div", "de"), ("div div div", "e"), ("#a :not(p)", "cde")):
+            with self.subTest(selector=selector):
+                assert [n.attrs["id"] for n in root.query(selector)] == list(expected)
+
     def test_multiple_descendants(self):
         doc = JustHTML("<html><body><div><section><p>Deep</p></section></div></body></html>").root
         result = query(doc, "body div section p")
@@ -1720,13 +1732,7 @@ class TestAdditionalCoverage(SelectorTestCase):
         div.children = original_children
 
     def test_previous_matching_sibling_without_parent(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<p>Para</p>", fragment=True).root
-        p = query(doc, "p")[0]
-        p.parent = None
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="em")])
-
-        assert matcher._previous_matching_sibling(p, compound, depth=0) is None
+        assert not matches(Element("p", {}, "html"), "em ~ p")
 
     def test_previous_element_sibling_without_parent(self):
         matcher = SelectorMatcher()
@@ -1736,108 +1742,11 @@ class TestAdditionalCoverage(SelectorTestCase):
 
         assert matcher._previous_element_sibling(p) is None
 
-    def test_selector_matcher_cached_helpers(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<div><em></em><!--x--><span></span><span></span></div>", fragment=True).root
-        em = query(doc, "em")[0]
-        first_span, second_span = query(doc, "span")
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="em")])
-
-        assert matcher._get_element_children(em.parent) == [em, first_span, second_span]
-        assert matcher._previous_element_sibling(first_span) is em
-        assert matcher._previous_matching_sibling(first_span, compound, depth=0) is em
-        assert matcher._previous_matching_sibling(second_span, compound, depth=0) is em
-
-        detached = JustHTML("<span></span>", fragment=True).root.children[0]
-        assert matcher._previous_matching_sibling(detached, compound, depth=0) is None
-
-        original_children = em.parent.children
-        em.parent.children = [first_span]
-        assert matcher._previous_matching_sibling(em, compound, depth=0) is None
-        em.parent.children = original_children
-
-    def test_selector_matcher_previous_match_node_not_in_parent(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<div><em></em></div>", fragment=True).root
-        parent = query(doc, "div")[0]
-        detached = JustHTML("<span></span>", fragment=True).root.children[0]
+    def test_detached_node_has_no_matching_siblings(self):
+        parent = JustHTML("<div><em></em></div>", fragment=True).root.children[0]
+        detached = Element("span", {}, "html")
         detached.parent = parent
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="em")])
-
-        assert matcher._previous_matching_sibling(detached, compound, depth=0) is None
-
-    def test_selector_matcher_ancestor_cache_helpers(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<main><section><div><span></span></div></section></main>", fragment=True).root
-        main = query(doc, "main")[0]
-        span = query(doc, "span")[0]
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="main")])
-
-        assert matcher._closest_matching_ancestor(span, compound, depth=0) is main
-        assert matcher._closest_matching_ancestor(span, compound, depth=0) is main
-
-    def test_selector_matcher_ancestor_helper(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<main><section><span></span></section></main>", fragment=True).root
-        main = query(doc, "main")[0]
-        span = query(doc, "span")[0]
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="main")])
-
-        assert matcher._closest_matching_ancestor(span, compound, depth=0) is main
-
-    def test_selector_matcher_ancestor_no_match(self):
-        matcher = SelectorMatcher()
-        span = query(JustHTML("<section><span></span></section>", fragment=True).root, "span")[0]
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="main")])
-
-        assert matcher._closest_matching_ancestor(span, compound, depth=0) is None
-
-    def test_selector_matcher_ancestor_parent_cycle(self):
-        matcher = SelectorMatcher()
-        root = Element("div", {}, "html")
-        child = Element("span", {}, "html")
-        child.parent = root
-        root.parent = child
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="main")])
-
-        assert matcher._closest_matching_ancestor(child, compound, depth=0) is None
-
-    def test_selector_matcher_ancestor_without_parent(self):
-        matcher = SelectorMatcher()
-        span = JustHTML("<span></span>", fragment=True).root.children[0]
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_TAG, name="main")])
-
-        assert matcher._closest_matching_ancestor(span, compound, depth=0) is None
-
-    def test_selector_matcher_child_name_cache_helpers(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<div><span></span><em></em></div>", fragment=True).root
-        div = query(doc, "div")[0]
-        compound = CompoundSelector(
-            [
-                SimpleSelector(SimpleSelector.TYPE_TAG, name="em"),
-                SimpleSelector(SimpleSelector.TYPE_CLASS, name="missing"),
-            ]
-        )
-
-        assert matcher._compound_tag_name(compound) == "em"
-        assert matcher._element_child_names(div) == frozenset({"span", "em"})
-        assert matcher._element_child_names(div) == frozenset({"span", "em"})
-
-    def test_selector_matcher_child_name_helpers_without_tag_selector(self):
-        matcher = SelectorMatcher()
-        doc = JustHTML("<div><span></span><em></em></div>", fragment=True).root
-        div = query(doc, "div")[0]
-        compound = CompoundSelector([SimpleSelector(SimpleSelector.TYPE_CLASS, name="missing")])
-
-        assert matcher._compound_tag_name(compound) is None
-        assert matcher._element_child_names(div) == frozenset({"span", "em"})
-
-    def test_selector_matcher_child_name_cache_without_children(self):
-        matcher = SelectorMatcher()
-        span = JustHTML("<span></span>", fragment=True).root.children[0]
-
-        assert matcher._element_child_names(span) == frozenset()
+        assert not matches(detached, "em ~ span")
 
     def test_selector_matcher_class_token_cache_helpers(self):
         matcher = SelectorMatcher()
@@ -2382,6 +2291,16 @@ class TestSelectorSecurity(SelectorTestCase):
 
         with self.assertRaisesRegex(SelectorError, "too many entries"):
             query(self.get_simple_doc(), selector)
+
+    def test_failed_alternatives_are_cached_for_each_prefix(self):
+        for html, selector in (("<div>" * 2000, "em > div div div div"), ("<i></i>" * 2000, "em + i ~ i ~ i ~ i")):
+            with self.subTest(selector=selector):
+                root = JustHTML(html, sanitize=False).root
+                assert not self.assert_query_within_budget(root, selector, max_match_steps=20000)
+
+    def test_long_prefix_is_shared_across_siblings(self):
+        root = JustHTML("<div>" * 511 + "<i></i>" * 1000, sanitize=False).root
+        assert len(self.assert_query_within_budget(root, "div " * 511 + "i", max_match_steps=6000)) == 1000
 
     def test_descendant_selector_does_not_rescan_ancestor_chains(self):
         doc = JustHTML("<div>" * 2_000 + "x" + "</div>" * 2_000).root

@@ -47,6 +47,8 @@ doc.query("#main")     # Element with id="main"
 doc.query("*")         # All elements
 ```
 
+HTML tag and attribute names ignore ASCII case. SVG names such as `linearGradient` and `viewBox` require exact case. Class names and IDs are case-sensitive.
+
 ## Attribute selectors
 
 | Selector | Example | Description |
@@ -66,6 +68,8 @@ doc.query('[href^="https://"]')  # Links starting with https://
 doc.query('[src$=".png"]')       # Images ending with .png
 doc.query('[class*="btn"]')      # Classes containing "btn"
 ```
+
+Attribute values are case-sensitive except for the [HTML attributes defined to ignore ASCII case](https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors). For example, `[type="text"]` matches `<input type="TEXT">`, while `[data-key="a"]` does not match `data-key="A"`.
 
 ## Combinators
 
@@ -118,8 +122,8 @@ doc.query("li:nth-child(3n+1)")   # 1st, 4th, 7th... (formula: An+B)
 
 | Selector | Description |
 |----------|-------------|
-| `:empty` | Elements with no children |
-| `:root` | Document root element |
+| `:empty` | Elements with no element children or text other than HTML whitespace |
+| `:root` | Document root element. Fragments have no document root element. |
 | `:contains("text")` | Non-standard (jQuery-style): elements whose descendant text contains `text` |
 | `:comment` | Non-standard: comment nodes (`#comment`) |
 

@@ -63,3 +63,38 @@ python tests/check_coverage.py --jobs 4
 
 Successful runs save test durations in `.cache/coverage-timings.json` to balance
 worker loads. Test results and coverage are recomputed on every run.
+
+## CSS selector conformance
+
+Run `python -m unittest tests.test_selector_conformance` to replay the checked-in
+browser results. Normal test discovery also runs these cases. Each expected
+list contains zero-based element positions in document order. The test walks
+the DOM independently and checks `query`, `query_one`, per-element `matches`
+and the nodes visited by an attribute transform.
+
+The corpus covers every sequence of one to three supported combinators, nested
+lists, repeated candidates, negation, groups, structural pseudo-classes, HTML
+and SVG names, and all attribute operators. It targets the documented subset
+in standards-mode HTML. JustHTML extensions and whitespace-only `:empty`
+behavior have separate tests in `test_selector.py`.
+
+To refresh the fixtures or run a larger differential, install Playwright in a
+development environment with JustHTML installed. Run from the repository root.
+
+```bash
+python -m pip install playwright
+python -m playwright install chromium firefox webkit
+python -m tests.generate_selector_tests
+python -m tests.generate_selector_tests --seed 109
+python -m tests.generate_selector_tests --seed 301 --mixed
+```
+
+The first generation command writes `selector_cases.json`. Review its diff.
+Each seeded run checks 500 queries on each of 40 generated trees without
+writing files. Add `--mixed` to combine attributes, positional selectors,
+nested negation, selector groups and SVG with text and comments. The generator
+compares the three engines and stops on disagreement
+except for four SVG case tests where Firefox and WebKit follow
+[HTML §4.16.2](https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors)
+and Chromium also accepts the wrong case. The initial fixtures used Chromium
+153.0.8010.12, Firefox 155.0 and WebKit 26.6.
