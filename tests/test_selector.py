@@ -441,6 +441,18 @@ class TestDescendantCombinator(SelectorTestCase):
         result = query(self.get_simple_doc(), "span div")
         assert len(result) == 0
 
+    def test_descendant_of_nested_candidates(self):
+        doc = JustHTML('<div id="a"><p id="b"><i id="c"></i></p><div id="d"><div id="e"></div></div></div>').root
+
+        for selector, expected in (
+            ("div *", ["b", "c", "d", "e"]),
+            ("div div", ["d", "e"]),
+            ("div div div", ["e"]),
+            ("#a :not(p)", ["c", "d", "e"]),
+        ):
+            with self.subTest(selector=selector):
+                assert [node.attrs["id"] for node in query(doc, selector)] == expected
+
 
 class TestChildCombinator(SelectorTestCase):
     """Test child combinator (>)."""

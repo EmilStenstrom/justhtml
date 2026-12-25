@@ -1202,16 +1202,11 @@ class SelectorMatcher:
             cached = {}
             self._context.ancestor_match_cache[cache_key] = cached
 
-        node_key = id(node)
-        if node_key in cached:
-            return cached[node_key]
-
         path: list[Any] = []
         visited: set[int] = {id(node)}
         ancestor = node.parent
         found: Any | None = None
         while ancestor:
-            self._context.tick()
             ancestor_key = id(ancestor)
             if ancestor_key in visited:
                 break
@@ -1219,13 +1214,14 @@ class SelectorMatcher:
             if ancestor_key in cached:
                 found = cached[ancestor_key]
                 break
+            path.append(ancestor)
             if self._matches_compound(ancestor, compound, depth=depth):
                 found = ancestor
                 break
-            path.append(ancestor)
             ancestor = ancestor.parent
 
-        cached[node_key] = found
+        # Cache the closest match starting at each path node itself, so that a
+        # lookup from one of its children does not skip the path node.
         for path_node in path:
             cached[id(path_node)] = found
         return found
