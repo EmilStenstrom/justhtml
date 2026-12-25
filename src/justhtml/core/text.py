@@ -7,6 +7,11 @@ _ASCII_LOWER_TABLE = str.maketrans(string.ascii_uppercase, string.ascii_lowercas
 _SURROGATE_RUN = re.compile(r"[\ud800-\udfff]+")
 
 
+def ascii_case_fold(value: str) -> str:
+    """Lowercase only ASCII letters, preserving the spelling of non-ASCII names and values."""
+    return value.lower() if value.isascii() else value.translate(_ASCII_LOWER_TABLE)
+
+
 def unicode_scalar_text(text: str) -> str:
     """Combine surrogate pairs and replace lone surrogate code units."""
     if text.isascii():

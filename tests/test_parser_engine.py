@@ -2432,7 +2432,6 @@ class TestParserEngineInternals(_ParserEngineTestCase):
         parser_only_colgroup_engine = ParseEngine("", fragment=False, plan=parser_only_plan)
         parser_only_colgroup_engine.parse()
         parser_only_colgroup_engine._html_input = "<div>"
-        parser_only_colgroup_engine._strict_ascii_fold = False
         parser_only_colgroup_engine._length = len(parser_only_colgroup_engine._html_input)
         parser_template = Element("template", {}, "justhtml-parser-only")
         table = Element("table", {}, "html")

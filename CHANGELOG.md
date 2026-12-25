@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+
+- Preserve non-ASCII letters in parsed tag and attribute names in both the DOM and event stream.
+
 ## [3.21.1] - 2026-12-25
 
 ### Security

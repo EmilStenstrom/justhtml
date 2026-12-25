@@ -15,6 +15,14 @@ from tests.harness.whitespace import ASCII_WHITESPACE, NON_HTML_WHITESPACE
 
 
 class TestStream(unittest.TestCase):
+    def test_ascii_only_name_folding(self):
+        html = '<X-É DATA-É="1" data-é="2"></X-É>'
+        attrs = {"data-É": "1", "data-é": "2"}
+        assert list(stream(html)) == [("start", ("x-É", attrs)), ("end", "x-É")]
+        node = JustHTML(html, fragment=True, sanitize=False).root.children[0]
+        assert node.name == "x-É"
+        assert node.attrs == attrs
+
     def test_basic_stream(self):
         html = '<div class="container">Hello <b>World</b></div>'
         events = list(stream(html))

@@ -10,6 +10,7 @@ from justhtml.core.constants import (
     SVG_TAG_NAME_ADJUSTMENTS,
 )
 from justhtml.core.entities import decode_entities_in_text
+from justhtml.core.text import ascii_case_fold
 
 from . import scanner as _scanner
 from .encoding import decode_html
@@ -90,16 +91,16 @@ class _StreamScanner:
     def _push_open_element(self, node: _StreamNode) -> None:
         index = len(self._open_elements)
         self._open_elements.append(node)
-        bucket = self._name_positions.get(node.name.lower())
+        bucket = self._name_positions.get(ascii_case_fold(node.name))
         if bucket is None:
-            self._name_positions[node.name.lower()] = [index]
+            self._name_positions[ascii_case_fold(node.name)] = [index]
         else:
             bucket.append(index)
         if node.namespace in {None, "html"}:
             self._html_positions.append(index)
 
     def _forget_open_element(self, node: _StreamNode) -> None:
-        key = node.name.lower()
+        key = ascii_case_fold(node.name)
         bucket = self._name_positions[key]
         bucket.pop()
         if not bucket:
@@ -277,7 +278,7 @@ class _StreamScanner:
                 return True, ("doctype", (None, None, None)), next_pos, None
             name = match.group(1)
             if name and not name.islower():
-                name = name.lower()
+                name = ascii_case_fold(name)
             kind = match.group(2)
             first_id = match.group(3) if match.group(3) is not None else match.group(4)
             second_id = match.group(5) if match.group(5) is not None else match.group(6)
@@ -319,7 +320,7 @@ class _StreamScanner:
             return None
         name = html[name_start:pos]
         if not name.islower():
-            name = name.lower()
+            name = ascii_case_fold(name)
         attrs, self_closing, pos, tag_closed = self._parse_attrs(pos, end)
         if not tag_closed:
             return None
@@ -336,7 +337,7 @@ class _StreamScanner:
             return None  # pragma: no cover - the ASCII-alpha guard advances pos
         name = html[name_start:pos]
         if not name.islower():
-            name = name.lower()
+            name = ascii_case_fold(name)
         tag_end = self._find_tag_end(pos, end)
         return name, end if tag_end == -1 else tag_end + 1
 
@@ -362,7 +363,7 @@ class _StreamScanner:
                 pos += 1
                 continue
             raw_key = html[name_start:pos]
-            key = raw_key if raw_key.islower() else raw_key.lower()
+            key = raw_key if raw_key.islower() else ascii_case_fold(raw_key)
             if "\0" in key:
                 key = key.replace("\0", "\ufffd")
 
@@ -490,7 +491,7 @@ class _StreamScanner:
         if not self._open_elements:
             return
 
-        name_lower = name.lower()
+        name_lower = ascii_case_fold(name)
         current = self._open_elements[-1]
         if current.namespace not in {None, "html"} and name_lower in {"br", "p"}:
             self._pop_foreign_context()

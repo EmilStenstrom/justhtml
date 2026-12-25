@@ -33,7 +33,7 @@ from justhtml.core.constants import (
 from justhtml.core.doctype import doctype_error_and_quirks
 from justhtml.core.entities import decode_entities_in_text
 from justhtml.core.errors import generate_error_message
-from justhtml.core.text import _ASCII_LOWER_TABLE
+from justhtml.core.text import ascii_case_fold
 from justhtml.core.types import Doctype, ParseError
 from justhtml.dom import Comment, Document, DocumentFragment, Element, Node, ProcessingInstruction, Template, Text
 from justhtml.sanitizer import DEFAULT_DOCUMENT_POLICY, DEFAULT_POLICY, SanitizationPolicy, _strip_invisible_unicode
@@ -1264,7 +1264,6 @@ class ParseEngine:
         "_rawtext_as_text_tags",
         "_rawtext_element_tags",
         "_stack",
-        "_strict_ascii_fold",
         "_strip_invisible_unicode",
         "_table_allowed_children",
         "_tag_actions",
@@ -1294,10 +1293,6 @@ class ParseEngine:
     ) -> None:
         self._html_input = html
         self._length = len(html)
-        # Most local name slices can use str.lower(). U+0130 changes length and
-        # U+212A folds into an ASCII letter, so either shape requires strict
-        # ASCII-only translation to preserve HTML's name-matching semantics.
-        self._strict_ascii_fold = not html.isascii() and ("\u0130" in html or "\u212a" in html)
         self._fragment = fragment
         self._max_errors = max_errors if collect_errors else 0
         self._errors: list[ParseError] = []
@@ -1637,7 +1632,7 @@ class ParseEngine:
         while pos < end and html[pos] not in _TAG_NAME_STOP:
             pos += 1
         name = html[start:pos]
-        return name if name.islower() else name.lower()
+        return ascii_case_fold(name)
 
     def _is_self_closing_source_tag(self, pos: int, tag_end: int) -> bool:
         html = self._html_input
@@ -2554,7 +2549,7 @@ class ParseEngine:
                 raw = raw.replace("\0", "\ufffd")
             match = _DOCTYPE_RE.match(raw)
             if match:
-                name = match.group(1).lower()
+                name = ascii_case_fold(match.group(1))
                 kind = match.group(2)
                 first_id = match.group(3) if match.group(3) is not None else match.group(4)
                 second_id = match.group(5) if match.group(5) is not None else match.group(6)
@@ -2625,7 +2620,7 @@ class ParseEngine:
         raw_name = html[name_start:pos]
         action = self._tag_actions.get(raw_name)
         if action is None:
-            name = raw_name.translate(_ASCII_LOWER_TABLE) if self._strict_ascii_fold else raw_name.lower()
+            name = ascii_case_fold(raw_name)
             action = self._tag_actions.get(name)
             if action is not None:
                 name = action.name
@@ -2864,7 +2859,7 @@ class ParseEngine:
             pos += 1
         name = html[name_start:pos]
         if not name.islower():
-            name = name.lower()
+            name = ascii_case_fold(name)
         if not self._quirks_mode:
             self._mark_initial_content()
         action = self._tag_actions.get(name)
@@ -3161,7 +3156,7 @@ class ParseEngine:
         raw_name = html[name_start:pos]
         action = self._tag_actions.get(raw_name)
         if action is None:
-            name = raw_name.translate(_ASCII_LOWER_TABLE) if self._strict_ascii_fold else raw_name.lower()
+            name = ascii_case_fold(raw_name)
             action = self._tag_actions.get(name, _UNKNOWN_TAG_ACTION)
         else:
             name = action.name
@@ -3187,7 +3182,6 @@ class ParseEngine:
         elif not action.scan_attrs:
             attrs, self_closing, pos, tag_closed = self._skip_attrs(pos, end)
         else:
-            strict_ascii_fold = self._strict_ascii_fold
             space = _SPACE
             attr_name_stop = _ATTR_NAME_STOP
             attr_value_stop = _ATTR_VALUE_STOP
@@ -3231,7 +3225,7 @@ class ParseEngine:
                     key = raw_key
                     keep_state = preserve_state_attrs
                 else:
-                    key = raw_key.translate(_ASCII_LOWER_TABLE) if strict_ascii_fold else raw_key.lower()
+                    key = ascii_case_fold(raw_key)
                     if "\0" in key:
                         key = key.replace("\0", "\ufffd")
                     keep_output = key in allowed_attrs
@@ -3622,7 +3616,7 @@ class ParseEngine:
         raw_name = html[name_start:pos]
         action = self._tag_actions.get(raw_name)
         if action is None:
-            name = raw_name.translate(_ASCII_LOWER_TABLE) if self._strict_ascii_fold else raw_name.lower()
+            name = ascii_case_fold(raw_name)
             action = self._tag_actions.get(name)
             if action is not None:
                 name = action.name
@@ -6290,7 +6284,6 @@ class ParseEngine:
 
     def _parse_all_attrs(self, pos: int, end: int) -> tuple[dict[str, str | None], bool, int, bool]:
         html = self._html_input
-        strict_ascii_fold = self._strict_ascii_fold
         space = _SPACE
         attr_name_stop = _ATTR_NAME_STOP
         attr_value_stop = _ATTR_VALUE_STOP
@@ -6315,7 +6308,7 @@ class ParseEngine:
             while pos < end and html[pos] not in attr_name_stop:
                 pos += 1
             raw_key = html[name_start:pos]
-            key = raw_key.translate(_ASCII_LOWER_TABLE) if strict_ascii_fold else raw_key.lower()
+            key = ascii_case_fold(raw_key)
             if "\0" in key:
                 key = key.replace("\0", "\ufffd")
 
@@ -6402,7 +6395,6 @@ class ParseEngine:
             return self._skip_attrs(pos, end)
 
         html = self._html_input
-        strict_ascii_fold = self._strict_ascii_fold
         space = _SPACE
         attr_name_stop = _ATTR_NAME_STOP
         attr_value_stop = _ATTR_VALUE_STOP
@@ -6436,7 +6428,7 @@ class ParseEngine:
                 key = raw_key
                 keep_state = preserve_state_attrs
             else:
-                key = raw_key.translate(_ASCII_LOWER_TABLE) if strict_ascii_fold else raw_key.lower()
+                key = ascii_case_fold(raw_key)
                 if "\0" in key:
                     key = key.replace("\0", "\ufffd")
                 keep_output = key in allowed_attrs
@@ -6532,7 +6524,6 @@ class ParseEngine:
 
     def _skip_subtree(self, name: str, pos: int, end: int, *, detect_foreign_breakout: bool = False) -> int:
         html = self._html_input
-        strict_ascii_fold = self._strict_ascii_fold
         depth = 1
         while pos < end and depth:
             lt = html.find("<", pos, end)
@@ -6558,7 +6549,7 @@ class ParseEngine:
                 continue  # pragma: no cover - unreachable after parser-state guards
             match_end = match.end()
             raw_tag = html[p:match_end]
-            tag = raw_tag.translate(_ASCII_LOWER_TABLE) if strict_ascii_fold else raw_tag.lower()
+            tag = ascii_case_fold(raw_tag)
             gt = html.find(">", match_end, end)
             pos = end if gt == -1 else gt + 1
             if (
@@ -6651,9 +6642,7 @@ class ParseEngine:
 
     def _script_eof_keeps_shell(self, pos: int, end: int) -> bool:
         raw_source = self._html_input[pos:end]
-        raw = (raw_source.translate(_ASCII_LOWER_TABLE) if self._strict_ascii_fold else raw_source.lower()).rstrip(
-            _SPACE
-        )
+        raw = (ascii_case_fold(raw_source)).rstrip(_SPACE)
         if not raw.endswith("</script>"):
             return False
         comment = raw.find("<!--")
