@@ -279,6 +279,22 @@ class _MarkdownBuilder:
         last = self._buf[-1]
         return last[-1:] if isinstance(last, str) else last.last
 
+    def escape_closing_hashes(self) -> None:
+        """Keep a trailing run of ``#`` from becoming an ATX heading closing sequence."""
+        self._rstrip_last_segment()
+        run_start = len(self._buf)
+        # The heading marker is always followed by a space segment, which ends the run.
+        while True:
+            segment = self._buf[run_start - 1]
+            if not isinstance(segment, str) or not segment or segment.strip("#"):
+                break
+            run_start -= 1
+        if run_start < len(self._buf):
+            before = self._buf[run_start - 1]
+            first = self._buf[run_start]
+            if isinstance(before, str) and before[-1:] in {" ", "\t"} and isinstance(first, str):
+                self._buf[run_start] = "\\" + first
+
     def newline(self, count: int = 1) -> None:
         self._item_start = False
         for _ in range(count):
@@ -677,6 +693,7 @@ def _to_markdown_walk(
 
         if kind == "after_heading":
             if not task[2]:
+                task[1].escape_closing_hashes()
                 task[1].ensure_newlines(2)
             continue
 

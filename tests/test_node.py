@@ -673,6 +673,22 @@ class TestNode(unittest.TestCase):
                 "1. Step one\n\n2. Step two\n\n   ```\n   run x\n\n   next\n   ```"
             )
 
+    def test_to_markdown_heading_keeps_trailing_hashes(self):
+        # A trailing run of "#" after a space would be read back as an ATX closing sequence.
+        cases = {
+            "<h1>Title #</h1>": "# Title \\#",
+            "<h2>Title ##</h2>": "## Title \\##",
+            "<h1>#</h1>": "# \\#",
+            "<h3>a <b>x</b> #</h3>": "### a **x** \\#",
+            "<h1>a#</h1>": "# a#",
+            "<h1><b>a</b>#</h1>": "# **a**#",
+            "<h1>a <a href=x>l</a></h1>": "# a [l](x)",
+            "<h1><textarea>a #</textarea></h1>": "# a \\#",
+            "<h1></h1>": "#",
+        }
+        for source, expected in cases.items():
+            assert JustHTML(source, fragment=True).to_markdown() == expected
+
     def test_to_markdown_list_multiple_paragraphs_and_empty_items(self):
         source = "<ul><li></li><li><p>one</p><p>two</p></li><li></li></ul>"
         assert JustHTML(source, fragment=True).to_markdown() == "-\n- one\n\n  two\n\n-"

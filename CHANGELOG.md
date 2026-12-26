@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Escape a trailing run of `#` in Markdown headings so it is not read back as an ATX closing sequence.
+
 ## [3.22.0] - 2026-12-25
 
 ### Performance
