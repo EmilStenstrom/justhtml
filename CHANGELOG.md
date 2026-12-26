@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-26
+
+Thanks to @Paradoxicaly for reporting the trailing hash issue in #110 and contributing a fix. That work grew into a broader Markdown compliance release covering CommonMark and GitHub Flavored Markdown.
+
 ### Fixed
 
-- Preserve Markdown emphasis next to Unicode symbols and other emphasis, spacing between adjacent code spans, code whitespace, distinct lists and thematic breaks inside list items.
-- Keep literal table separators, tildes and HTTP, FTP and www addresses from becoming GFM markup or links.
-- Preserve trailing hashes in Markdown headings, including before line breaks. Thanks to @Paradoxicaly for reporting the issue in #110.
+- Preserve trailing hashes in Markdown headings, including `C#` and hashes before line breaks.
+- Keep nested and adjacent emphasis intact, including next to punctuation and Unicode symbols.
+- Preserve whitespace in code and avoid adding spaces between adjacent code spans.
+- Keep adjacent lists separate and thematic breaks inside their list items.
+- Prevent GitHub Flavored Markdown from treating literal table separators, tildes and HTTP, HTTPS, FTP and www addresses as markup or links.
 
 ## [3.22.0] - 2026-12-25
 
