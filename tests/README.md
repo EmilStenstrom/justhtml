@@ -99,17 +99,47 @@ except for four SVG case tests where Firefox and WebKit follow
 and Chromium also accepts the wrong case. The initial fixtures used Chromium
 153.0.8010.12, Firefox 155.0 and WebKit 26.6.
 
-## Markdown heading round trips
+## Markdown round trips
 
-Run the optional renderer comparison from the repository root in an environment
-with JustHTML installed. The normal unit suite checks the Markdown source
-without requiring any renderer dependencies.
+`python -m unittest tests.test_markdown_conformance` runs the reviewed source
+regressions and scaling check without network access or renderer dependencies.
+The Markdown CI job also runs both renderer checks. To reproduce it locally,
+install JustHTML and the optional test requirements in a development environment.
 
 ```bash
-python -m pip install markdown-it-py cmarkgfm mistune Markdown
+python -m pip install -r tests/markdown-requirements.txt
+python -m tests.check_markdown
+python -m tests.check_markdown --seed 109 --count 10000
 python -m tests.check_markdown_headings
 ```
 
-The check compares the rendered heading level and text for 6,804 inputs per
-renderer. It covers trailing hashes, inline markup, line breaks, lists and
-blockquotes. Content after a line break is outside the ATX heading.
+The first run downloads and verifies the [CommonMark 0.31.2 examples](https://spec.commonmark.org/0.31.2/spec.json)
+and [cmark-gfm test specification](https://github.com/github/cmark-gfm/blob/7fe8904ee31fa24b772ae565c4908b1394850de6/test/spec.txt)
+and caches them in `.cache/markdown`. The [CommonMark spec](https://spec.commonmark.org/)
+by John MacFarlane and the [GitHub Flavored Markdown spec](https://github.github.com/gfm/)
+are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The adapted example expectations in `PROJECTED` and `CMARK_STRONG` use that license.
+
+Start from the HTML side of all 652 CommonMark and 24 named GFM extension
+examples. Serialize the sanitized DOM and render with markdown-it-py and
+cmark-gfm, enabling GFM extensions for the extension cases. Parse the result
+without sanitizing again so unexpected elements and attributes remain visible.
+Compare structure, text and attributes, normalizing HTML whitespace, tight
+list paragraphs and standalone image wrappers. Code whitespace stays exact.
+
+`PROJECTED` records expected HTML for soft breaks and unsupported raw HTML
+conversions. Every entry is checked. Two cases where cmark-gfm collapses
+nested strong emphasis on the original input have renderer-specific expectations.
+When updating the corpus, review any mismatches before changing the digests,
+counts or expectations.
+
+The same job checks emphasis boundaries and runs reproducible generated cases
+across those renderers, Mistune and Python-Markdown using their shared syntax.
+Each seed also combines adjacent and nested emphasis, links and code inside
+headings, lists and blockquotes for markdown-it-py and cmark-gfm. The
+`--count` option controls each generator separately. To repeat the ten larger
+runs, use seeds 201 through 210 with `--count 10000`. The comparison ignores
+the blank HTML comment that keeps adjacent code delimiters separate.
+
+The heading check compares level and text for 6,804 inputs per renderer.
+Content after a line break is outside the ATX heading.

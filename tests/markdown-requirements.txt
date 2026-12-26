@@ -1,0 +1,5 @@
+# Optional renderer comparisons only. Keep the library dependency-free.
+markdown-it-py==4.4.0
+cmarkgfm==2025.10.22
+mistune==3.4.0
+Markdown==3.11.5
