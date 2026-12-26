@@ -18,6 +18,9 @@ jobs:
     env:
       LC_ALL: C.UTF-8
       PYTHONHASHSEED: "0"
+      # Keep both sizes in the Markdown scaling tests above PyPy's nursery
+      # capacity. The hardware-dependent default can fit only the smaller run.
+      PYPY_GC_NURSERY: "4M"
 
     steps:
       - uses: actions/checkout@v5
