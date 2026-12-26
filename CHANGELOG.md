@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve Markdown emphasis next to Unicode symbols and other emphasis, spacing between adjacent code spans, code whitespace, distinct lists and thematic breaks inside list items.
+- Keep literal table separators, tildes and HTTP, FTP and www addresses from becoming GFM markup or links.
 - Preserve trailing hashes in Markdown headings, including before line breaks. Thanks to @Paradoxicaly for reporting the issue in #110.
 
 ## [3.22.0] - 2026-12-25

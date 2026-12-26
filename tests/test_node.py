@@ -505,12 +505,12 @@ class TestNode(unittest.TestCase):
 
     def test_to_markdown_nested_inline_fragments(self):
         cases = (
-            ("<em><strong><i><b>x</b></i></strong></em>", "******x******"),
+            ("<em><strong><i><b>x</b></i></strong></em>", "<em><strong><em>**x**</em></strong></em>"),
             ("a<em><strong></strong></em>b", "ab"),
             ("a<em><strong> </strong></em>b", "a b"),
-            ("a<em><strong> x </strong></em>b", "a ***x*** b"),
+            ("a<em><strong> x </strong></em>b", "a <em>**x**</em> b"),
             ("<em><strong>x<br>y</strong></em>", "x\ny"),
-            ("<em>x<br><code>a</code></em><code>b</code>", "x\n`a` `b`"),
+            ("<em>x<br><code>a</code></em><code>b</code>", "x\n`a`<!-- -->`b`"),
             ("<em><code>x</code><span></span></em><code>y</code>", "*`x`*`y`"),
             ('<em><a href="https://e.com"><strong> x </strong></a></em>y', "*[**x**](https://e.com)* y"),
         )
@@ -528,11 +528,11 @@ class TestNode(unittest.TestCase):
             ),
             (
                 "<ul><li><em><pre>a \n \t\n\nb\t \n c</pre></em></li></ul>",
-                "- ```\n  a\n  \n\n  b\n   c\n  ```",
+                "- ```\n  a \n   \t\n\n  b\t \n   c\n  ```",
             ),
             (
                 "<ul><li><em><ul><li><b><pre>a\n \n\nb</pre></b></li></ul></em></li></ul>",
-                "- - ```\n    a\n  \n\n    b\n    ```",
+                "- - ```\n    a\n     \n\n    b\n    ```",
             ),
         )
         for source, expected in cases:
@@ -544,7 +544,9 @@ class TestNode(unittest.TestCase):
         depth = 4000
         for tag, marker in (("em", "*"), ("i", "*"), ("strong", "**"), ("b", "**")):
             with self.subTest(tag=tag):
-                assert JustHTML(f"<{tag}>" * depth + "x").to_markdown() == marker * depth + "x" + marker * depth
+                wrapper = "em" if marker == "*" else "strong"
+                expected = f"<{wrapper}>" * (depth - 1) + marker + "x" + marker + f"</{wrapper}>" * (depth - 1)
+                assert JustHTML(f"<{tag}>" * depth + "x").to_markdown() == expected
         assert JustHTML("<em>" * depth + "x<br>y").to_markdown() == "x\ny"
 
     def test_to_markdown_nested_emphasis_scales_linearly(self):
@@ -1087,8 +1089,6 @@ class TestNode(unittest.TestCase):
         assert _markdown_escape_line_start("1. item") == (r"1\.", 2)
         assert _markdown_escape_line_start("2) item") == (r"2\)", 2)
         assert _markdown_escape_line_start("12. item") == (r"12\.", 3)
-        assert _markdown_escape_line_start("~~~") == (r"\~", 1)
-        assert _markdown_escape_line_start("~~") is None
         assert _markdown_escape_line_start("```") == (r"\`", 1)
         assert _markdown_escape_line_start("``") is None
         assert _markdown_escape_line_start("---") == (r"\-", 1)
@@ -1159,9 +1159,9 @@ class TestNode(unittest.TestCase):
         assert _markdown_link_destination("   ") == ""
         assert _markdown_link_destination("https://e.com/x") == "https://e.com/x"
 
-    def test_to_markdown_pre_rstrips_trailing_spaces_before_newline(self):
+    def test_to_markdown_pre_preserves_trailing_spaces_before_newline(self):
         doc = JustHTML("<pre>X   \n</pre>")
-        assert doc.to_markdown() == "```\nX\n```"
+        assert doc.to_markdown() == "```\nX   \n```"
 
     def test_to_markdown_pre_uses_longer_fence_than_content(self):
         doc = JustHTML("<pre>&#96;&#96;&#96;\n&lt;img src=x onerror=alert(1)&gt;</pre>", fragment=True)
@@ -1194,7 +1194,7 @@ class TestNode(unittest.TestCase):
 
     def test_to_markdown_escapes_fence_and_rule_markers_after_line_break(self):
         doc = JustHTML("<p>a<br>~~~<br>```<br>---<br>===</p>", fragment=True)
-        assert doc.to_markdown() == "a\n\\~~~\n\\`\\`\\`\n\\---\n\\==="
+        assert doc.to_markdown() == "a\n&#126;&#126;&#126;\n\\`\\`\\`\n\\---\n\\==="
 
     def test_to_markdown_document_container_direct(self):
         doc = Document()
@@ -1221,7 +1221,7 @@ class TestNode(unittest.TestCase):
         b = _MarkdownBuilder()
         b.raw("`a`")
         b.raw("`b`")
-        assert b.finish() == "`a` `b`"
+        assert b.finish() == "`a`<!-- -->`b`"
 
     def test_to_markdown_raw_with_internal_newline_no_trailing_newline(self):
         # Covers raw() newline handling when the string contains a newline but doesn't end with one.

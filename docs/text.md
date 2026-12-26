@@ -92,13 +92,17 @@ print(doc.to_text(separator="\n", separator_blocks_only=True))
 
 - Converts common elements like headings, paragraphs, lists, emphasis, links, and code.
 - Keeps tables (`<table>`) and images (`<img>`) as raw HTML.
+- Uses fixed `<em>` and `<strong>` tags when adjacent Markdown delimiters could change the formatting. Renderers that disable inline HTML can lose that formatting.
+- Separates adjacent code spans with a blank HTML comment to keep their backticks distinct without adding visible spaces.
+- Converts `<br>` to a newline. A renderer may display it as a space. Multiline emphasis is flattened.
+- Omits link titles, fenced code language hints and empty paragraphs or blockquotes. A link without an allowed destination becomes a literal bracketed label.
 - Drops `<script>`, `<style>`, and `<textarea>` by default; pass
   `html_passthrough=True` to include them and their contents.
 - When the document was built with `JustHTML(..., sanitize=True)` (the default), the Markdown is generated from the sanitized DOM.
 - Use a CommonMark-compatible renderer with fenced code block support. For Python-Markdown, enable its `fenced_code` extension or an equivalent extension.
 - When the original HTML is untrusted, sanitize the rendered HTML before inserting it into a page.
 - The returned Markdown string is Markdown source, not escaped HTML. If you want to embed the raw Markdown source into an HTML page, escape it first.
-- It may still include sanitized raw HTML for tables and images.
+- Renderer extensions can create new links, including automatic email links. Disable autolinking if you need to preserve an exact set of destinations.
 
 ```python
 from justhtml import JustHTML

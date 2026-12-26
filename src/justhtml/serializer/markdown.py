@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from string import punctuation
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -29,23 +30,17 @@ def _markdown_code_text(node: NodeType) -> str:
     return "".join(parts)
 
 
-def _markdown_escape_text(s: str) -> str:
-    if not s:
-        return ""
-    # Keep text literal when rendered from Markdown. In particular, a literal
-    # exclamation mark must not turn a following link into an image.
-    out: list[str] = []
-    for ch in s:
-        if ch == "&":
-            out.append("&amp;")
-            continue
-        if ch == "<":
-            out.append("&lt;")
-            continue
-        if ch in "\\`*_[]!":
-            out.append("\\")
-        out.append(ch)
-    return "".join(out)
+# Keep text literal, including GFM table and strikethrough markers and
+# exclamation marks that could convert a following link into an image.
+_MARKDOWN_TEXT_TRANSLATION = str.maketrans(
+    {
+        **{ch: "\\" + ch for ch in "\\`*_[]!"},
+        "&": "&amp;",
+        "<": "&lt;",
+        "~": "&#126;",
+        "|": "&#124;",
+    }
+)
 
 
 def _markdown_code_span(s: str | None) -> str:
@@ -61,7 +56,10 @@ def _markdown_code_span(s: str | None) -> str:
     # Use a backtick fence longer than any run of backticks inside.
     fence = _markdown_backtick_fence(s, minimum=1)
     # CommonMark requires a space if the content starts/ends with backticks.
-    needs_space = s.startswith("`") or s.endswith("`")
+    # CommonMark removes one surrounding space when both are present.
+    needs_space = (
+        s.startswith("`") or s.endswith("`") or (s.startswith(" ") and s.endswith(" ") and bool(s.strip(" ")))
+    )
     if needs_space:
         return f"{fence} {s} {fence}"
     return f"{fence}{s}{fence}"
@@ -129,11 +127,6 @@ def _markdown_escape_line_start(s: str) -> tuple[str, int] | None:
             return r"\=", 1
         return None
 
-    if first == "~":
-        if len(s) >= 3 and s.startswith("~~~"):
-            return r"\~", 1
-        return None
-
     if first == "`":
         if len(s) >= 3 and s.startswith("```"):
             return r"\`", 1
@@ -177,6 +170,13 @@ def _markdown_link_destination(url: str) -> str:
     return u
 
 
+def _may_touch_word(ch: str) -> bool:
+    # Renderers disagree on Unicode symbols such as emoji next to a
+    # delimiter. Only whitespace and ASCII punctuation are reliable breaks.
+    return bool(ch) and not ch.isspace() and ch not in punctuation
+
+
+_EMPHASIS_TAGS = {"*": ("<em>", "</em>"), "**": ("<strong>", "</strong>")}
 _MAX_BLOCKQUOTE_DEPTH = 64
 _MAX_LIST_DEPTH = 64
 
@@ -203,40 +203,27 @@ class _MarkdownFragment:
         # Each indentation transform starts after its fragment's first newline.
         # Compose transforms while walking, rather than revisiting every leaf
         # once per enclosing inline element or list.
-        tasks: list[tuple[str | _MarkdownFragment, int, int]] = [(self, 0, 0)]
-        pending_spaces: list[str] = []
+        tasks: list[tuple[str | _MarkdownFragment, int]] = [(self, 0)]
         prefix = 0
-        blank_prefix = 0
         while tasks:
-            part, indent, outer_indent = tasks.pop()
+            part, indent = tasks.pop()
             if not isinstance(part, str):
                 if part.indent:
                     indent = min(indent + part.indent, 2 * _MAX_LIST_DEPTH)
-                    outer_indent = outer_indent or part.indent
-                tasks.extend((child, indent, outer_indent) for child in reversed(part.parts))
+                tasks.extend((child, indent) for child in reversed(part.parts))
                 continue
             if not indent:
                 out.append(part)
                 continue
             for index, line in enumerate(part.split("\n")):
                 if index:
-                    # raw() indents nonempty lines and strips their trailing
-                    # horizontal whitespace before the following newline.
-                    if pending_spaces and prefix:
-                        out.append(" " * blank_prefix)
-                    pending_spaces.clear()
                     out.append("\n")
-                    prefix, blank_prefix = indent, outer_indent
-                content = line.rstrip(" \t")
-                if content:
+                    prefix = indent
+                if line:
                     if prefix:
                         out.append(" " * prefix)
                         prefix = 0
-                    out.extend(pending_spaces)
-                    pending_spaces.clear()
-                    out.append(content)
-                if len(content) != len(line):
-                    pending_spaces.append(line[len(content) :])
+                    out.append(line)
         return "".join(out)
 
 
@@ -246,9 +233,11 @@ class _MarkdownBuilder:
         "_buf",
         "_heading_line",
         "_item_start",
+        "_last_list",
         "_leading_space",
         "_list_indent",
         "_newline_count",
+        "_pending_marker",
         "_pending_space",
     )
 
@@ -264,6 +253,8 @@ class _MarkdownBuilder:
     def __init__(self, blockquote_depth: int = 0) -> None:
         self._buf = []
         self._blockquote_depth = blockquote_depth
+        self._last_list: tuple[int, str] | None = None
+        self._pending_marker: tuple[int, str] | None = None
         self._leading_space = False
         self._newline_count = 0
         self._pending_space = False
@@ -287,7 +278,7 @@ class _MarkdownBuilder:
         self.raw("#" * level + " ")
         self._heading_line = True
 
-    def newline(self, count: int = 1) -> None:
+    def newline(self, count: int = 1, *, trim: bool = True) -> None:
         self._item_start = False
         if self._heading_line and count > 0:
             # A break can end the ATX line before the heading element closes.
@@ -297,7 +288,8 @@ class _MarkdownBuilder:
             self._heading_line = False
         for _ in range(count):
             self._pending_space = False
-            self._rstrip_last_segment()
+            if trim:
+                self._rstrip_last_segment()
             self._buf.append("\n")
             # Track newlines to make it easy to insert blank lines.
             if self._newline_count < 2:
@@ -327,7 +319,7 @@ class _MarkdownBuilder:
         if self._list_indent and has_newline and isinstance(s, str):
             for index, line in enumerate(s.split("\n")):
                 if index:
-                    self.newline()
+                    self.newline(trim=False)
                 self.raw(line)
             return
 
@@ -346,7 +338,8 @@ class _MarkdownBuilder:
         # Adjacent raw backtick runs can merge into a different Markdown code
         # span delimiter and expose code text as ordinary Markdown/HTML.
         if self._buf and self._newline_count == 0 and self._last_character() == "`" and first == "`":
-            self._buf.append(" ")
+            # A space would introduce visible text between adjacent spans.
+            self._buf.append("<!-- -->")
 
         self._start_content()
         if isinstance(s, _MarkdownFragment) and self._list_indent and has_newline:
@@ -365,6 +358,34 @@ class _MarkdownBuilder:
         else:
             self._newline_count = 0
 
+    def _text_suffix(self, size: int) -> str:
+        # Literal text is appended one character at a time. Never flatten a
+        # nested fragment or copy an arbitrarily large raw string here.
+        return "".join(part if isinstance(part, str) and len(part) == 1 else " " for part in self._buf[-size:]).lower()
+
+    def emphasis(self, content: _MarkdownFragment, marker: str) -> None:
+        # Delimiters can coalesce or fail to open against a word. Use only
+        # constant tags, never copy attributes from the source element.
+        previous = self._last_character() if self._buf and not self._pending_space else ""
+        if (
+            content.first in "*<"
+            or content.last in "*>"
+            or previous == "*"
+            or (_may_touch_word(previous) and not content.first.isalnum())
+        ):
+            opening, closing = _EMPHASIS_TAGS[marker]
+            self.raw(opening)
+            self.raw(content)
+            self.raw(closing)
+            return
+        self.raw(marker)
+        self.raw(content)
+        self.raw(marker)
+        if not content.last.isalnum():
+            # A closing delimiter after punctuation depends on the next
+            # character. Only this three-part run can still need adjustment.
+            self._pending_marker = (len(self._buf), marker)
+
     def text(self, s: str, preserve_whitespace: bool = False) -> None:
         if not s:
             return
@@ -372,6 +393,12 @@ class _MarkdownBuilder:
         if preserve_whitespace:
             self.raw(s)
             return
+
+        if self._pending_marker:
+            end, marker = self._pending_marker
+            if end == len(self._buf) and not self._pending_space and _may_touch_word(s[0]):
+                self._buf[-3], self._buf[-1] = _EMPHASIS_TAGS[marker]
+            self._pending_marker = None
 
         index = 0
         length = len(s)
@@ -400,6 +427,14 @@ class _MarkdownBuilder:
                     index += consumed
                     continue
 
+            # GFM can turn a literal URL (including a stripped link label)
+            # back into a link. Look across text nodes, but only at the
+            # longest possible prefix. Link destinations use raw() instead.
+            if ch == ":" and self._buf and self._buf[-1] in ("p", "P", "s", "S"):
+                if self._text_suffix(5).endswith(("http", "https", "ftp")):
+                    ch = "&#58;"
+            elif ch == "." and self._buf and self._buf[-1] in ("w", "W") and self._text_suffix(3) == "www":
+                ch = "&#46;"
             self._buf.append(ch)
             self._newline_count = 0
             index += 1
@@ -504,7 +539,9 @@ def _to_markdown_walk(
                 if current_preserve:
                     current_builder.raw(current.data or "")
                 else:
-                    current_builder.text(_markdown_escape_text(current.data or ""), preserve_whitespace=False)
+                    current_builder.text(
+                        (current.data or "").translate(_MARKDOWN_TEXT_TRANSLATION), preserve_whitespace=False
+                    )
                 continue
 
             if name == "br":
@@ -564,7 +601,8 @@ def _to_markdown_walk(
             if tag == "hr":
                 if not current_in_link:
                     current_builder.ensure_newlines(2 if current_builder._buf else 0)
-                    current_builder.raw("---")
+                    # "- ---" is a thematic break outside the list.
+                    current_builder.raw("***" if current_builder._item_start else "---")
                     current_builder.ensure_newlines(2)
                 continue
 
@@ -578,8 +616,8 @@ def _to_markdown_walk(
                     current_builder.raw(fence)
                     current_builder.newline(1)
                     if code:
-                        current_builder.raw(code.rstrip("\n"))
-                        current_builder.newline(1)
+                        # Keep trailing blank lines and spaces inside the fence.
+                        current_builder.raw(code if code.endswith("\n") else code + "\n")
                     current_builder.raw(fence)
                     current_builder.ensure_newlines(2)
                 continue
@@ -627,10 +665,14 @@ def _to_markdown_walk(
                     )
                 else:
                     current_builder.ensure_newlines(2 if current_builder._buf else 0)
-                    ordered = tag == "ol"
-                    tasks.append(("after_list", current_builder))
+                    # CommonMark joins adjacent lists with matching delimiters,
+                    # even across a blank line. Alternate only at that boundary.
+                    delimiter, alternate = (".", ")") if tag == "ol" else ("-", "+")
+                    if current_builder._last_list == (len(current_builder._buf), delimiter):
+                        delimiter = alternate
+                    tasks.append(("after_list", current_builder, delimiter))
                     for index, child in reversed(list(enumerate(items, start=1))):
-                        tasks.append(("visit_list_item", child, current_builder, current_list_depth, ordered, index))
+                        tasks.append(("visit_list_item", child, current_builder, current_list_depth, delimiter, index))
                         if index != 1:
                             tasks.append(("list_separator", current_builder))
                 continue
@@ -706,14 +748,15 @@ def _to_markdown_walk(
             if text:
                 for index, line in enumerate(text.split("\n")):
                     if index:
-                        parent_builder.newline(1)
-                    parent_builder.raw("> ")
+                        parent_builder.newline(trim=False)
+                    parent_builder.raw("> " if line else ">")
                     parent_builder.raw(line)
             parent_builder.ensure_newlines(2)
             continue
 
         if kind == "after_list":
             task[1].ensure_newlines(2)
+            task[1]._last_list = (len(task[1]._buf), task[2])
             continue
 
         if kind == "list_separator":
@@ -721,9 +764,15 @@ def _to_markdown_walk(
             continue
 
         if kind == "visit_list_item":
-            li_node, current_builder, current_list_depth, ordered, index = task[1], task[2], task[3], task[4], task[5]
+            li_node, current_builder, current_list_depth, delimiter, index = (
+                task[1],
+                task[2],
+                task[3],
+                task[4],
+                task[5],
+            )
             indent = current_builder._list_indent
-            marker = f"{index}. " if ordered else "- "
+            marker = f"{index}{delimiter} " if delimiter in (".", ")") else f"{delimiter} "
             current_builder.raw(marker)
             # Bound total continuation indentation, including ordered marker widths.
             current_builder._list_indent = min(indent + len(marker), 2 * _MAX_LIST_DEPTH)
@@ -759,9 +808,7 @@ def _to_markdown_walk(
                     parent_builder.ensure_newlines(2 if parent_builder._buf else 0)
                     parent_builder.raw(content)
                     continue
-                parent_builder.raw(marker)
-                parent_builder.raw(content)
-                parent_builder.raw(marker)
+                parent_builder.emphasis(content, marker)
             if inner_builder._pending_space:
                 parent_builder.text(" ")
             continue

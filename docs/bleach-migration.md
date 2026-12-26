@@ -212,7 +212,7 @@ JustHTML also supports `disallowed_tag_handling="drop"` to drop the entire disal
 
 To extract plain text from untrusted HTML, use `to_text()`. Before embedding plain text into an HTML page, escape it.
 
-With `sanitize=True` (the default), `to_markdown()` reads the sanitized DOM. Its output is Markdown source and can include sanitized raw HTML for tables and images.
+With `sanitize=True` (the default), `to_markdown()` reads the sanitized DOM. Its output is Markdown source and can include sanitized tables and images as raw HTML, plus fixed tags for ambiguous emphasis.
 
 Before embedding Markdown into a page, render it with a compliant Markdown renderer. To display the raw Markdown source, escape it first.
 

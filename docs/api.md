@@ -191,7 +191,7 @@ Sanitization runs during construction. By default, `JustHTML(..., sanitize=True)
 
 Render the result with a CommonMark-compatible renderer that supports fenced code blocks. When the original HTML is untrusted, sanitize the rendered HTML before inserting it into a page. To display the Markdown source inside HTML, escape it first. See [Markdown rendering](text.md#2-to_markdown-github-flavored-markdown).
 
-Markdown output may contain sanitized raw HTML for tables and images. Use `to_text()` when you need plain text with no HTML.
+Markdown output may contain sanitized tables and images as raw HTML, plus fixed tags for ambiguous emphasis. Use `to_text()` when you need plain text with no HTML.
 
 Use `JustHTML(..., sanitize=False)` only for trusted input. To customize the policy, use `JustHTML(..., policy=...)`.
 
@@ -412,7 +412,7 @@ By default, `JustHTML(..., sanitize=True)` generates Markdown from the sanitized
 
 The safety guarantee applies when a compliant Markdown renderer renders the output. Before inserting the returned string into a page, render it or escape it to display the raw Markdown source.
 
-The output may include sanitized raw HTML for tables and images. Use `to_text()` when you need plain text with no HTML.
+The output may include sanitized tables and images as raw HTML, plus fixed tags for ambiguous emphasis. Use `to_text()` when you need plain text with no HTML.
 
 #### `append_child(node)`
 

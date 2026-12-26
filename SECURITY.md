@@ -169,8 +169,8 @@ Out of scope:
   not safe inside a `<script>` block, an event handler, a CSS string, or an
   unquoted attribute.
 - Removing all raw HTML from Markdown output. `to_markdown()` can preserve
-  sanitized tables and images as raw HTML; use `to_text()` when output must
-  contain no markup.
+  sanitized tables and images as raw HTML and emit fixed emphasis tags.
+  Use `to_text()` when output must contain no markup.
 - Making `html_passthrough=True` Markdown output safe for every Markdown
   renderer.
 - Markdown renderers need to support fenced code blocks. For untrusted input,
