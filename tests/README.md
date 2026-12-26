@@ -98,3 +98,18 @@ except for four SVG case tests where Firefox and WebKit follow
 [HTML §4.16.2](https://html.spec.whatwg.org/multipage/semantics-other.html#case-sensitivity-of-selectors)
 and Chromium also accepts the wrong case. The initial fixtures used Chromium
 153.0.8010.12, Firefox 155.0 and WebKit 26.6.
+
+## Markdown heading round trips
+
+Run the optional renderer comparison from the repository root in an environment
+with JustHTML installed. The normal unit suite checks the Markdown source
+without requiring any renderer dependencies.
+
+```bash
+python -m pip install markdown-it-py cmarkgfm mistune Markdown
+python -m tests.check_markdown_headings
+```
+
+The check compares the rendered heading level and text for 6,804 inputs per
+renderer. It covers trailing hashes, inline markup, line breaks, lists and
+blockquotes. Content after a line break is outside the ATX heading.

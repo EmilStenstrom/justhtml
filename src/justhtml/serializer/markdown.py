@@ -244,6 +244,7 @@ class _MarkdownBuilder:
     __slots__ = (
         "_blockquote_depth",
         "_buf",
+        "_heading_line",
         "_item_start",
         "_leading_space",
         "_list_indent",
@@ -253,6 +254,7 @@ class _MarkdownBuilder:
 
     _buf: list[str | _MarkdownFragment]
     _blockquote_depth: int
+    _heading_line: bool
     _item_start: bool
     _list_indent: int
     _newline_count: int
@@ -265,6 +267,7 @@ class _MarkdownBuilder:
         self._leading_space = False
         self._newline_count = 0
         self._pending_space = False
+        self._heading_line = False
         self._list_indent = 0
         self._item_start = False
 
@@ -279,8 +282,19 @@ class _MarkdownBuilder:
         last = self._buf[-1]
         return last[-1:] if isinstance(last, str) else last.last
 
+    def start_heading(self, level: int) -> None:
+        self.ensure_newlines(2 if self._buf else 0)
+        self.raw("#" * level + " ")
+        self._heading_line = True
+
     def newline(self, count: int = 1) -> None:
         self._item_start = False
+        if self._heading_line and count > 0:
+            # A break can end the ATX line before the heading element closes.
+            # Escaping the final literal hash protects the entire closing run.
+            if self._buf[-1] == "#":
+                self._buf[-1] = r"\#"
+            self._heading_line = False
         for _ in range(count):
             self._pending_space = False
             self._rstrip_last_segment()
@@ -539,9 +553,7 @@ def _to_markdown_walk(
 
             if tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
                 if not current_in_link:
-                    current_builder.ensure_newlines(2 if current_builder._buf else 0)
-                    current_builder.raw("#" * int(tag[1]))
-                    current_builder.raw(" ")
+                    current_builder.start_heading(int(tag[1]))
                 tasks.append(("after_heading", current_builder, current_in_link))
                 tasks.extend(
                     ("visit", child, current_builder, False, current_list_depth, current_in_link)

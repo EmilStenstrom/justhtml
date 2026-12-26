@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve trailing hashes in Markdown headings, including before line breaks. Thanks to @Paradoxicaly for reporting the issue in #110.
+
 ## [3.22.0] - 2026-12-25
 
 ### Performance

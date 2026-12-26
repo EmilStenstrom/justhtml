@@ -673,6 +673,28 @@ class TestNode(unittest.TestCase):
                 "1. Step one\n\n2. Step two\n\n   ```\n   run x\n\n   next\n   ```"
             )
 
+    def test_to_markdown_preserves_heading_hashes(self):
+        cases = {
+            "<h1>Title #</h1>": r"# Title \#",
+            "<h2>a ##</h2>": r"## a #\#",
+            "<h3>#</h3>": r"### \#",
+            "<h4>C#</h4>": r"#### C\#",
+            "<h5>Title <span>#</span>&#35; </h5>": r"##### Title #\#",
+            "<h6>Title #<br>next ##</h6>": "###### Title \\#\nnext ##",
+            "<h1>Title #<br></h1>": r"# Title \#",
+            "<h1>Title #<div>after</div></h1>": "# Title \\#\n\nafter",
+            "<h1></h1>": "#",
+            "<h2>Issue #42</h2>": "## Issue #42",
+            "<h2><code>C#</code></h2>": "## `C#`",
+            "<h2><a href='x'>#</a></h2>": r"## [\#](x)",
+            "<blockquote><h1>A ##</h1></blockquote>": r"> # A #\#",
+            "<ul><li><h2>B ##</h2></li></ul>": r"- ## B #\#",
+            "<p>C#</p>": "C#",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                assert JustHTML(source, fragment=True).to_markdown() == expected
+
     def test_to_markdown_list_multiple_paragraphs_and_empty_items(self):
         source = "<ul><li></li><li><p>one</p><p>two</p></li><li></li></ul>"
         assert JustHTML(source, fragment=True).to_markdown() == "-\n- one\n\n  two\n\n-"
