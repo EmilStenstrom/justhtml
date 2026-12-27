@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-27
+
+### Security
+
+- Keep code literal in `to_markdown()` across line breaks, nested blocks and
+  raw HTML images when rendering Markdown with raw HTML enabled.
+
 ## [3.23.0] - 2026-12-26
 
 Thanks to @Paradoxicaly for reporting the trailing hash issue in #110 and contributing a fix. That work grew into a broader Markdown compliance release covering CommonMark and GitHub Flavored Markdown.

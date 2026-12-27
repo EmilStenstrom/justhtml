@@ -503,6 +503,20 @@ class TestNode(unittest.TestCase):
 
         assert doc.to_markdown() == "x\n\n```\n<img src=x onerror=alert(1)>\n```"
 
+    def test_to_markdown_code_boundaries(self):
+        cases = (
+            ("<blockquote><pre>a&#13;&lt;x&gt;</pre></blockquote>", "> ```\n> a\n> <x>\n> ```"),
+            ("<ul><li><pre>a&#13;&#10;&lt;x&gt;</pre></li></ul>", "- ```\n  a\n  <x>\n  ```"),
+            ("<b><pre>a</pre></b>b<pre>&lt;x&gt;</pre>", "```\na\n```\n\nb\n\n```\n<x>\n```"),
+            ("<em><table>y</table></em><code>&lt;x&gt;</code>", "y\n\n<table></table>\n\n`<x>`"),
+            ('<img src="/a"><br><code>&lt;x&gt;</code>', '<img src="/a">\n\n`<x>`'),
+            ("<code>\n</code>x<code>``&lt;x&gt;</code>", "x``` ``<x> ```"),
+            ("a &gt;<br><code>b</code>", "a >\n`b`"),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                assert JustHTML(source, fragment=True).to_markdown() == expected
+
     def test_to_markdown_nested_inline_fragments(self):
         cases = (
             ("<em><strong><i><b>x</b></i></strong></em>", "<em><strong><em>**x**</em></strong></em>"),

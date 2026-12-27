@@ -44,15 +44,13 @@ _MARKDOWN_TEXT_TRANSLATION = str.maketrans(
 
 
 def _markdown_code_span(s: str | None) -> str:
-    if s is None:
-        s = ""
-    if not s:
-        return ""
     # Inline code spans are inline Markdown constructs; line breaks can create
     # block boundaries in compliant renderers, so keep this representation
     # single-line.
-    if "\n" in s or "\r" in s:
+    if s and ("\n" in s or "\r" in s):
         s = " ".join(s.splitlines())
+    if not s:
+        return ""
     # Use a backtick fence longer than any run of backticks inside.
     fence = _markdown_backtick_fence(s, minimum=1)
     # CommonMark requires a space if the content starts/ends with backticks.
@@ -239,6 +237,7 @@ class _MarkdownBuilder:
         "_newline_count",
         "_pending_marker",
         "_pending_space",
+        "_standalone_image_end",
     )
 
     _buf: list[str | _MarkdownFragment]
@@ -255,6 +254,7 @@ class _MarkdownBuilder:
         self._blockquote_depth = blockquote_depth
         self._last_list: tuple[int, str] | None = None
         self._pending_marker: tuple[int, str] | None = None
+        self._standalone_image_end: int | None = None
         self._leading_space = False
         self._newline_count = 0
         self._pending_space = False
@@ -548,7 +548,10 @@ def _to_markdown_walk(
                 if current_in_link:
                     current_builder.text(" ", preserve_whitespace=False)
                 else:
-                    current_builder.newline(1)
+                    # A standalone image tag opens a CommonMark HTML block
+                    # until a blank line. Inline images need only a line break.
+                    standalone = current_builder._standalone_image_end == len(current_builder._buf)
+                    current_builder.newline(2 if standalone else 1)
                 continue
 
             if name == "#comment" or name == "!doctype":
@@ -568,7 +571,12 @@ def _to_markdown_walk(
 
             if tag == "img":
                 translation = None if html_passthrough else _MARKDOWN_HTML_VALUE_TRANSLATION
+                line_start = (
+                    not current_builder._buf or current_builder._newline_count > 0 or current_builder._item_start
+                )
                 current_builder.raw(_node_to_html_compact(current, value_translation=translation))
+                if line_start:
+                    current_builder._standalone_image_end = len(current_builder._buf)
                 continue
 
             if tag == "table" or tag in _MARKDOWN_OMITTED_TAGS:
@@ -611,6 +619,8 @@ def _to_markdown_walk(
                 if current_in_link:
                     current_builder.raw(_markdown_code_span(code))
                 else:
+                    # Quote prefixes and list indentation use LF boundaries.
+                    code = code.replace("\r\n", "\n").replace("\r", "\n")
                     fence = _markdown_backtick_fence(code, minimum=3)
                     current_builder.ensure_newlines(2 if current_builder._buf else 0)
                     current_builder.raw(fence)
@@ -807,6 +817,9 @@ def _to_markdown_walk(
                 if content.has_newline:
                     parent_builder.ensure_newlines(2 if parent_builder._buf else 0)
                     parent_builder.raw(content)
+                    # fragment() trims the blank line terminating a block.
+                    if inner_builder._newline_count == 2:
+                        parent_builder.ensure_newlines(2)
                     continue
                 parent_builder.emphasis(content, marker)
             if inner_builder._pending_space:
