@@ -204,6 +204,24 @@ the GitHub release. Before invoking it, ensure the worktree is clean and move
 the relevant Unreleased changelog entries into a dated `## [X.Y.Z]` section;
 the helper requires that section to exist.
 
+Every release, including a resumed release, must pass all pre-commit hooks
+(including type checking, 100% coverage, scaling tests and parser differential
+checks), Markdown round trips, heading comparisons and the release boundary
+checks. The helper installs the pinned renderers in a temporary environment.
+To run the checks without preparing a release, use the commands below from
+the repository root with the development dependencies and fixtures installed.
+
+```bash
+SKIP= pre-commit run --all-files
+python -m pip install -r tests/markdown-requirements.txt
+python -m tests.check_markdown
+python -m tests.check_markdown_headings
+python -m tests.check_release
+```
+
+PyPI publication waits for CI and the release boundary checks on the selected
+commit, including for manual workflow runs.
+
 ## Submitting Changes
 
 1. Fork the repository

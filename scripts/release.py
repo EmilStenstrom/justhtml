@@ -2,7 +2,7 @@
 """Interactive release helper for JustHTML.
 
 What it does (in order):
-1) Verifies the repo-wide pre-commit checks CI runs for releases
+1) Runs full pre-commit and release validation
 2) Bumps version in pyproject.toml ([project].version)
 3) Commits the change
 4) Creates an annotated git tag
@@ -18,6 +18,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -272,10 +273,17 @@ def _default_repo_from_remote(remote: str) -> str:
 
 
 def _run_release_checks() -> None:
-    print("Running release checks: SKIP=mypy pre-commit run --all-files")
-    out = _run_with_env(["pre-commit", "run", "--all-files"], env={"SKIP": "mypy"}).stdout
-    if out.strip():
-        print(out.rstrip())
+    # Inherited hook skips and optimized Python would silently disable checks.
+    env = {"SKIP": "", "PYTHONOPTIMIZE": "0", "PYTHONHASHSEED": "0", "PYTHONPATH": str(PYPROJECT_PATH.parent / "src")}
+    print("Running all pre-commit hooks", flush=True)
+    print(_run_with_env(["pre-commit", "run", "--all-files"], env=env).stdout.rstrip())
+    print("Running release validation with isolated Markdown renderers", flush=True)
+    with tempfile.TemporaryDirectory() as directory:
+        _run([sys.executable, "-m", "venv", directory])
+        python = str(Path(directory) / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
+        _run([python, "-m", "pip", "install", "-r", "tests/markdown-requirements.txt"])
+        for module in ("tests.check_markdown", "tests.check_markdown_headings", "tests.check_release"):
+            print(_run_with_env([python, "-m", module], env=env).stdout.rstrip())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -324,19 +332,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Do not prompt for confirmation before push/release.",
     )
-    parser.add_argument(
-        "--skip-checks",
-        action="store_true",
-        help="Skip repo-wide pre-commit validation. Use only when you have already validated the exact release commit.",
-    )
 
     args = parser.parse_args(argv)
 
     try:
         _require_clean_git()
-
-        if not args.skip_checks:
-            _run_release_checks()
 
         py_text = PYPROJECT_PATH.read_text(encoding="utf-8")
         current_version = _read_current_version(py_text)
@@ -360,11 +360,16 @@ def main(argv: list[str] | None = None) -> int:
                     f"Version is already {current_version} but tag does not exist: {tag}. "
                     "Provide a new version to bump and create a tag, or pass --tag to match an existing tag."
                 )
+            if _run(["git", "rev-parse", f"{tag}^{{commit}}"]).stdout != _run(["git", "rev-parse", "HEAD"]).stdout:
+                _fail(f"Check out {tag} before resuming the release so the validated commit matches the tag.")
             print(f"Using existing version/tag: {new_version} ({tag})")
-        else:
-            if _tag_exists(tag):
-                _fail(f"Tag already exists: {tag}")
+        elif _tag_exists(tag):
+            _fail(f"Tag already exists: {tag}")
 
+        _run_release_checks()
+        _require_clean_git()
+
+        if not resume_only:
             old_v, _ = _bump_version_file(PYPROJECT_PATH, new_version)
             print(f"Updated pyproject.toml version: {old_v} -> {new_version}")
 

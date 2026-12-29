@@ -6,7 +6,15 @@ on:
   workflow_dispatch:
 
 jobs:
+  verify:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
   pypi-publish:
+    needs: verify
     name: Upload release to PyPI
     runs-on: ubuntu-latest
     environment:
@@ -18,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v6
