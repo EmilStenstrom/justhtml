@@ -155,6 +155,19 @@ class TestDocumentShellScaling(unittest.TestCase):
 
 
 class TestForeignContentScaling(unittest.TestCase):
+    def test_failed_foreign_lookahead_does_not_rescan_nested_ranges(self) -> None:
+        for ending in ("", "tail", "<p>text</p><svg></svg>", "</table><math></math>"):
+            source = "<math><mi><a>" * 48 + ending
+            expected = JustHTML(source, transforms=[Sanitize()]).to_html(pretty=False)
+            with (
+                self.subTest(ending=ending),
+                patch.object(
+                    ParseEngine, "_skip_subtree", autospec=True, side_effect=ParseEngine._skip_subtree
+                ) as scan,
+            ):
+                assert JustHTML(source).to_html(pretty=False) == expected
+                assert scan.call_count == (2 if ending.startswith("<") else 1)
+
     def test_deep_foreign_end_tag_searches_scale_linearly(self) -> None:
         assert_scales_linearly(
             lambda size: "<div><svg><foreignObject><svg>" + "<g>" * size + "</div>" * size,

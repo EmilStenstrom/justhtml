@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Prevent quoted CSS comment markers from hiding resource loads in inline
   styles and `<style>` elements allowed by custom policies.
+- Bound parser lookahead when nested SVG or MathML elements require full HTML parsing.
 
 ## [3.24.0] - 2026-12-27
 

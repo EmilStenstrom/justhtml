@@ -1229,6 +1229,7 @@ class ParseEngine:
         "_errors",
         "_explicit_head",
         "_explicit_html",
+        "_failed_subtree_scan_end",
         "_fast_text_options",
         "_foreign_context_seen",
         "_form_element",
@@ -1292,6 +1293,7 @@ class ParseEngine:
         xml_coercion: bool = False,
     ) -> None:
         self._html_input = html
+        self._failed_subtree_scan_end = 0
         self._length = len(html)
         self._fragment = fragment
         self._max_errors = max_errors if collect_errors else 0
@@ -3451,7 +3453,11 @@ class ParseEngine:
                 return self._parse_start_tag(
                     name_start, end
                 )  # pragma: no cover - unreachable after parser-state guards
-            next_pos = self._skip_subtree(name, pos, end, detect_foreign_breakout=True)
+            # A failed lookahead already examined this range. Parse normally
+            # until we pass it, even if an integration point re-enters HTML.
+            if pos < self._failed_subtree_scan_end:
+                return self._parse_start_tag(name_start, end)
+            next_pos = self._skip_subtree(name, pos, end)
             if next_pos == -1:
                 return self._parse_start_tag(name_start, end)
             return next_pos
@@ -6522,16 +6528,14 @@ class ParseEngine:
         self._append_text_boundary(self._current_parent())
         return next_pos
 
-    def _skip_subtree(self, name: str, pos: int, end: int, *, detect_foreign_breakout: bool = False) -> int:
+    def _skip_subtree(self, name: str, pos: int, end: int) -> int:
         html = self._html_input
         depth = 1
         while pos < end and depth:
             lt = html.find("<", pos, end)
             if lt == -1:
-                if detect_foreign_breakout:  # pragma: no branch - opposite edge requires invalid parser state
-                    return -1
-                self._eof_drop_mode = _DROPPED_TO_EOF  # pragma: no cover - unreachable after parser-state guards
-                return end  # pragma: no cover - unreachable after parser-state guards
+                pos = end
+                break
             p = lt + 1
             if p < end and html[p] == "!" and _scanner.ascii_startswith(html, "<![cdata[", lt, end):
                 close = html.find("]]>", p + 8, end)
@@ -6552,16 +6556,11 @@ class ParseEngine:
             tag = ascii_case_fold(raw_tag)
             gt = html.find(">", match_end, end)
             pos = end if gt == -1 else gt + 1
-            if (
-                detect_foreign_breakout
-                and is_end
-                and tag != name
-                and (tag in FOREIGN_BREAKOUT_ELEMENTS or tag in _TABLE_SCOPED_END_TAGS)
-            ):
-                return -1
+            if is_end and tag != name and (tag in FOREIGN_BREAKOUT_ELEMENTS or tag in _TABLE_SCOPED_END_TAGS):
+                break
             if not is_end and tag != name:
-                if detect_foreign_breakout and tag in _FOREIGN_FULL_PARSE_TAGS:
-                    return -1
+                if tag in _FOREIGN_FULL_PARSE_TAGS:
+                    break
                 if tag in _PLAINTEXT_TAGS:
                     self._eof_drop_mode = _DROPPED_TO_EOF
                     return end
@@ -6572,27 +6571,20 @@ class ParseEngine:
                         else self._find_rawtext_end_tag(tag, pos, end)
                     )
                     if rawtext_close is None:  # pragma: no branch - opposite edge requires invalid parser state
-                        if detect_foreign_breakout:  # pragma: no cover - unreachable after parser-state guards
-                            return -1  # pragma: no cover - unreachable after parser-state guards
-                        self._eof_drop_mode = (
-                            _DROPPED_TO_EOF  # pragma: no cover - unreachable after parser-state guards
-                        )
-                        return end  # pragma: no cover - unreachable after parser-state guards
+                        pos = end  # pragma: no cover - unreachable after parser-state guards
+                        break  # pragma: no cover
                     pos = rawtext_pos
                     continue
             if tag == name:
                 depth += -1 if is_end else 1
-        if depth:
-            if detect_foreign_breakout:  # pragma: no branch - opposite edge requires invalid parser state
-                return -1
-            self._eof_drop_mode = _DROPPED_TO_EOF  # pragma: no cover - unreachable after parser-state guards
-        elif detect_foreign_breakout:  # pragma: no branch - opposite edge requires invalid parser state
+        if not depth:
             next_markup = pos
             while next_markup < end and html[next_markup] in _SPACE:
                 next_markup += 1
-            if _scanner.ascii_startswith(html, "<frameset", next_markup, end):
-                return -1
-        return pos
+            if not _scanner.ascii_startswith(html, "<frameset", next_markup, end):
+                return pos
+        self._failed_subtree_scan_end = pos
+        return -1
 
     def _finish_document_shell(self) -> None:
         if self._fragment:
