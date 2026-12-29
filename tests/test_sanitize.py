@@ -1204,6 +1204,37 @@ class TestSanitizeDom(unittest.TestCase):
             is None
         )
 
+    def test_css_comment_markers_in_strings_do_not_hide_resources(self) -> None:
+        policy = SanitizationPolicy(
+            allowed_tags=["li", "style"],
+            allowed_attributes={"li": ["style"]},
+            allowed_css_properties={"list-style", "color"},
+            url_policy=UrlPolicy(allow_rules={}),
+            drop_content_tags=set(),
+        )
+        for quote in ("'", '"'):
+            value = f"{quote}/*{quote} url(https://evil.test/x*/)"
+            with self.subTest(quote=quote):
+                attr = value.replace('"', "&quot;")
+                source = f'<li style="color: red; list-style: {attr}">item</li>'
+                expected = '<li style="color: red">item</li>'
+                assert JustHTML(source, fragment=True, policy=policy).to_html() == expected
+                tree = JustHTML(source, fragment=True, sanitize=False).root
+                sanitize_dom(tree, policy=policy)
+                assert tree.to_html() == expected
+                sheet = f"<style>li {{ list-style: {value} }}</style>"
+                assert JustHTML(sheet, fragment=True, policy=policy).to_html() == "<style></style>"
+
+    def test_css_comment_and_string_boundaries(self) -> None:
+        for token in ("var(--x)", "image-set('x' 1x)", "src(x)", "expression(x)", "@import 'x'"):
+            with self.subTest(token=token):
+                assert _css_value_has_disallowed_resource_functions(f"'/*' {token} /**/") is True
+        assert _css_value_may_load_external_resource("/* ' */ red") is False
+        assert _css_value_may_load_external_resource("u/* ' */rl(x)") is True
+        assert _css_value_may_load_external_resource("""'a"/*b'""") is False
+        assert _css_value_may_load_external_resource("'unfinished") is True
+        assert _css_value_may_load_external_resource("'broken\nstring'") is True
+
     def test_css_value_has_disallowed_resource_functions_rejects_unterminated_comment(self) -> None:
         assert _css_value_has_disallowed_resource_functions("/*x") is True
 

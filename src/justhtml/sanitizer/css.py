@@ -101,35 +101,30 @@ def _is_valid_css_property_name(name: str) -> bool:
 
 
 def _css_value_contains_disallowed_functions(value: str, *, allow_url: bool, allow_variables: bool = False) -> bool:
-    # Extremely conservative check: reject any declaration value that contains a
-    # CSS function/construct that can load external resources.
-    #
-    # We intentionally do not try to parse full CSS (escapes, strings, etc.).
-    # Instead, we scan while ignoring ASCII whitespace/control chars and CSS
-    # comments, and we look for dangerous tokens in the normalized stream.
-    #
-    # If allow_url=True, url(...) is not considered disallowed (it is handled
-    # separately by `_sanitize_css_url_functions`).
+    # Keep scanning string contents for blocked tokens, but only skip comments
+    # outside strings. Escapes would change where a string ends, so reject them.
     if "\\" in value:
         return True
 
     normalized: list[str] = []
+    quote = ""
     i = 0
     n = len(value)
     while i < n:
         ch = value[i]
-
-        # Treat CSS comments as ignorable, so obfuscation like u/**/rl( is caught.
-        if ch == "/" and i + 1 < n and value[i + 1] == "*":
-            i += 2
-            while i + 1 < n:
-                if value[i] == "*" and value[i + 1] == "/":
-                    i += 2
-                    break
-                i += 1
-            else:
-                # Unterminated comments are invalid CSS; be conservative.
+        if quote:
+            if ch == quote:
+                quote = ""
+            elif ch in "\r\n\f":
                 return True
+        elif ch in {"'", '"'}:
+            quote = ch
+        elif value.startswith("/*", i):
+            # Ignore real comments so split tokens like u/**/rl( still match.
+            end = value.find("*/", i + 2)
+            if end == -1:
+                return True
+            i = end + 2
             continue
 
         o = ord(ch)
@@ -139,6 +134,9 @@ def _css_value_contains_disallowed_functions(value: str, *, allow_url: bool, all
 
         normalized.append(chr(o + 0x20) if "A" <= ch <= "Z" else ch)
         i += 1
+
+    if quote:
+        return True
 
     compact = "".join(normalized)
     ambient_value = compact.removesuffix("!important")
