@@ -176,24 +176,30 @@ def _may_touch_word(ch: str) -> bool:
 
 _EMPHASIS_TAGS = {"*": ("<em>", "</em>"), "**": ("<strong>", "</strong>")}
 _MAX_BLOCKQUOTE_DEPTH = 64
-_MAX_LIST_DEPTH = 64
+_MAX_LIST_INDENT = 128
 
 
 class _MarkdownFragment:
     """Completed, boundary-trimmed content whose children remain unflattened."""
 
-    __slots__ = ("first", "has_newline", "indent", "last", "parts")
+    __slots__ = ("first", "has_newline", "indent", "last", "needs_blank_line", "parts")
 
     first: str
     last: str
     has_newline: bool
+    needs_blank_line: bool
 
-    def __init__(self, parts: tuple[str | _MarkdownFragment, ...], *, indent: int = 0) -> None:
+    def __init__(
+        self, parts: tuple[str | _MarkdownFragment, ...], *, indent: int = 0, needs_blank_line: bool = False
+    ) -> None:
         self.parts = parts
         self.indent = indent
         first, last = parts[0], parts[-1]
         self.first = first[0] if isinstance(first, str) else first.first
         self.last = last[-1] if isinstance(last, str) else last.last
+        # Trimming or indenting a fragment must preserve the block boundary
+        # required by its last child, even across nested inline builders.
+        self.needs_blank_line = needs_blank_line or (isinstance(last, _MarkdownFragment) and last.needs_blank_line)
         self.has_newline = any("\n" in part if isinstance(part, str) else part.has_newline for part in parts)
 
     def render(self) -> str:
@@ -207,7 +213,7 @@ class _MarkdownFragment:
             part, indent = tasks.pop()
             if not isinstance(part, str):
                 if part.indent:
-                    indent = min(indent + part.indent, 2 * _MAX_LIST_DEPTH)
+                    indent += part.indent
                 tasks.extend((child, indent) for child in reversed(part.parts))
                 continue
             if not indent:
@@ -237,7 +243,6 @@ class _MarkdownBuilder:
         "_newline_count",
         "_pending_marker",
         "_pending_space",
-        "_standalone_image_end",
     )
 
     _buf: list[str | _MarkdownFragment]
@@ -254,7 +259,6 @@ class _MarkdownBuilder:
         self._blockquote_depth = blockquote_depth
         self._last_list: tuple[int, str] | None = None
         self._pending_marker: tuple[int, str] | None = None
-        self._standalone_image_end: int | None = None
         self._leading_space = False
         self._newline_count = 0
         self._pending_space = False
@@ -280,6 +284,8 @@ class _MarkdownBuilder:
 
     def newline(self, count: int = 1, *, trim: bool = True) -> None:
         self._item_start = False
+        if self._buf and isinstance(self._buf[-1], _MarkdownFragment) and self._buf[-1].needs_blank_line:
+            count = max(count, 2)
         if self._heading_line and count > 0:
             # A break can end the ATX line before the heading element closes.
             # Escaping the final literal hash protects the entire closing run.
@@ -515,18 +521,18 @@ def _to_markdown_walk(
     node: NodeType,
     builder: _MarkdownBuilder,
     preserve_whitespace: bool,
-    list_depth: int,
+    list_columns: int,
     in_link: bool = False,
     html_passthrough: bool = False,
 ) -> None:
-    tasks: list[Any] = [("visit", node, builder, preserve_whitespace, list_depth, in_link)]
+    tasks: list[Any] = [("visit", node, builder, preserve_whitespace, list_columns, in_link)]
 
     while tasks:
         task = tasks.pop()
         kind = task[0]
 
         if kind == "visit":
-            current, current_builder, current_preserve, current_list_depth, current_in_link = (
+            current, current_builder, current_preserve, current_list_columns, current_in_link = (
                 task[1],
                 task[2],
                 task[3],
@@ -548,10 +554,7 @@ def _to_markdown_walk(
                 if current_in_link:
                     current_builder.text(" ", preserve_whitespace=False)
                 else:
-                    # A standalone image tag opens a CommonMark HTML block
-                    # until a blank line. Inline images need only a line break.
-                    standalone = current_builder._standalone_image_end == len(current_builder._buf)
-                    current_builder.newline(2 if standalone else 1)
+                    current_builder.newline()
                 continue
 
             if name == "#comment" or name == "!doctype":
@@ -559,7 +562,7 @@ def _to_markdown_walk(
 
             if name.startswith("#"):
                 tasks.extend(
-                    ("visit", child, current_builder, current_preserve, current_list_depth, current_in_link)
+                    ("visit", child, current_builder, current_preserve, current_list_columns, current_in_link)
                     for child in reversed(current.children or [])
                 )
                 continue
@@ -574,9 +577,9 @@ def _to_markdown_walk(
                 line_start = (
                     not current_builder._buf or current_builder._newline_count > 0 or current_builder._item_start
                 )
-                current_builder.raw(_node_to_html_compact(current, value_translation=translation))
-                if line_start:
-                    current_builder._standalone_image_end = len(current_builder._buf)
+                image = _node_to_html_compact(current, value_translation=translation)
+                # A standalone tag opens a CommonMark HTML block until a blank line.
+                current_builder.raw(_MarkdownFragment((image,), needs_blank_line=True) if line_start else image)
                 continue
 
             if tag == "table" or tag in _MARKDOWN_OMITTED_TAGS:
@@ -601,7 +604,7 @@ def _to_markdown_walk(
                     current_builder.start_heading(int(tag[1]))
                 tasks.append(("after_heading", current_builder, current_in_link))
                 tasks.extend(
-                    ("visit", child, current_builder, False, current_list_depth, current_in_link)
+                    ("visit", child, current_builder, False, current_list_columns, current_in_link)
                     for child in reversed(current.children or [])
                 )
                 continue
@@ -641,7 +644,7 @@ def _to_markdown_walk(
                     current_builder.ensure_newlines(2 if current_builder._buf else 0)
                 tasks.append(("after_paragraph", current_builder, current_in_link))
                 tasks.extend(
-                    ("visit", child, current_builder, False, current_list_depth, current_in_link)
+                    ("visit", child, current_builder, False, current_list_columns, current_in_link)
                     for child in reversed(current.children or [])
                 )
                 continue
@@ -649,19 +652,19 @@ def _to_markdown_walk(
             if tag == "blockquote":
                 if current_in_link:
                     tasks.extend(
-                        ("visit", child, current_builder, False, current_list_depth, current_in_link)
+                        ("visit", child, current_builder, False, current_list_columns, current_in_link)
                         for child in reversed(current.children or [])
                     )
                 elif current_builder._blockquote_depth < _MAX_BLOCKQUOTE_DEPTH:
                     inner_builder = _MarkdownBuilder(current_builder._blockquote_depth + 1)
                     tasks.append(("after_blockquote", current_builder, inner_builder))
                     tasks.extend(
-                        ("visit", child, inner_builder, False, current_list_depth, current_in_link)
+                        ("visit", child, inner_builder, False, current_list_columns, current_in_link)
                         for child in reversed(current.children or [])
                     )
                 else:
                     tasks.extend(
-                        ("visit", child, current_builder, False, current_list_depth, current_in_link)
+                        ("visit", child, current_builder, False, current_list_columns, current_in_link)
                         for child in reversed(current.children or [])
                     )
                 continue
@@ -670,7 +673,7 @@ def _to_markdown_walk(
                 items = [child for child in current.children or () if child.name.lower() == "li"]
                 if current_in_link:
                     tasks.extend(
-                        ("flatten_list_item", child, current_builder, current_list_depth, html_passthrough)
+                        ("flatten_list_item", child, current_builder, current_list_columns, html_passthrough)
                         for child in reversed(items)
                     )
                 else:
@@ -682,7 +685,9 @@ def _to_markdown_walk(
                         delimiter = alternate
                     tasks.append(("after_list", current_builder, delimiter))
                     for index, child in reversed(list(enumerate(items, start=1))):
-                        tasks.append(("visit_list_item", child, current_builder, current_list_depth, delimiter, index))
+                        tasks.append(
+                            ("visit_list_item", child, current_builder, current_list_columns, delimiter, index)
+                        )
                         if index != 1:
                             tasks.append(("list_separator", current_builder))
                 continue
@@ -691,7 +696,7 @@ def _to_markdown_walk(
                 inner_builder = _MarkdownBuilder(current_builder._blockquote_depth)
                 tasks.append(("after_marker", current_builder, inner_builder, "*"))
                 tasks.extend(
-                    ("visit", child, inner_builder, False, current_list_depth, current_in_link)
+                    ("visit", child, inner_builder, False, current_list_columns, current_in_link)
                     for child in reversed(current.children or [])
                 )
                 continue
@@ -700,19 +705,21 @@ def _to_markdown_walk(
                 inner_builder = _MarkdownBuilder(current_builder._blockquote_depth)
                 tasks.append(("after_marker", current_builder, inner_builder, "**"))
                 tasks.extend(
-                    ("visit", child, inner_builder, False, current_list_depth, current_in_link)
+                    ("visit", child, inner_builder, False, current_list_columns, current_in_link)
                     for child in reversed(current.children or [])
                 )
                 continue
 
-            if tag == "a":
+            # CommonMark cannot nest links. Keep the outer destination and
+            # walk any inner anchor as ordinary label content.
+            if tag == "a" and not current_in_link:
                 href = ""
                 if current.attrs and "href" in current.attrs and current.attrs["href"] is not None:
                     href = str(current.attrs["href"])
                 inner_builder = _MarkdownBuilder(current_builder._blockquote_depth)
                 tasks.append(("after_link", current_builder, inner_builder, href))
                 tasks.extend(
-                    ("visit", child, inner_builder, False, current_list_depth, True)
+                    ("visit", child, inner_builder, False, current_list_columns, True)
                     for child in reversed(current.children or [])
                 )
                 continue
@@ -729,12 +736,12 @@ def _to_markdown_walk(
                         current.template_content,
                         current_builder,
                         next_preserve,
-                        current_list_depth,
+                        current_list_columns,
                         current_in_link,
                     )
                 )
             tasks.extend(
-                ("visit", child, current_builder, next_preserve, current_list_depth, current_in_link)
+                ("visit", child, current_builder, next_preserve, current_list_columns, current_in_link)
                 for child in reversed(current.children or [])
             )
             continue
@@ -774,7 +781,7 @@ def _to_markdown_walk(
             continue
 
         if kind == "visit_list_item":
-            li_node, current_builder, current_list_depth, delimiter, index = (
+            li_node, current_builder, current_list_columns, delimiter, index = (
                 task[1],
                 task[2],
                 task[3],
@@ -783,13 +790,16 @@ def _to_markdown_walk(
             )
             indent = current_builder._list_indent
             marker = f"{index}{delimiter} " if delimiter in (".", ")") else f"{delimiter} "
-            current_builder.raw(marker)
-            # Bound total continuation indentation, including ordered marker widths.
-            current_builder._list_indent = min(indent + len(marker), 2 * _MAX_LIST_DEPTH)
-            current_builder._item_start = True
-            tasks.append(("after_list_item", current_builder, indent))
+            # Budget the entire marker before emitting it. A continuation
+            # must reach every column we opened, including across fragments.
+            if current_list_columns + len(marker) <= _MAX_LIST_INDENT:
+                current_list_columns += len(marker)
+                current_builder.raw(marker)
+                current_builder._list_indent = indent + len(marker)
+                current_builder._item_start = True
+                tasks.append(("after_list_item", current_builder, indent))
             tasks.extend(
-                ("visit", child, current_builder, False, current_list_depth + 1, False)
+                ("visit", child, current_builder, False, current_list_columns, False)
                 for child in reversed(li_node.children or [])
             )
             continue
@@ -800,10 +810,10 @@ def _to_markdown_walk(
             continue
 
         if kind == "flatten_list_item":
-            li_node, current_builder, current_list_depth = task[1], task[2], task[3]
+            li_node, current_builder, current_list_columns = task[1], task[2], task[3]
             current_builder.raw(" ")
             tasks.extend(
-                ("visit", child, current_builder, False, current_list_depth + 1, True)
+                ("visit", child, current_builder, False, current_list_columns, True)
                 for child in reversed(li_node.children or [])
             )
             continue
@@ -858,7 +868,7 @@ def to_markdown(node: NodeType, *, html_passthrough: bool = False) -> str:
         node,
         builder,
         preserve_whitespace=False,
-        list_depth=0,
+        list_columns=0,
         html_passthrough=html_passthrough,
     )
     return builder.finish()

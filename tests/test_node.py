@@ -517,6 +517,15 @@ class TestNode(unittest.TestCase):
             with self.subTest(source=source):
                 assert JustHTML(source, fragment=True).to_markdown() == expected
 
+    def test_to_markdown_propagates_standalone_image_boundary(self):
+        for tag in ("b", "strong", "em", "i"):
+            source = f'<ul><li><em><{tag}>intro<p></p><img alt="photo"></{tag}></em><br><code>sample</code>'
+            assert JustHTML(source, fragment=True).to_markdown() == '- intro\n\n  <img alt="photo">\n\n  `sample`'
+
+    def test_to_markdown_nested_anchor_keeps_one_destination(self):
+        source = '<a href="/outer"><table><a href="/inner">sample</a></table></a>'
+        assert JustHTML(source, fragment=True).to_markdown() == "[sample<table></table>](/outer)"
+
     def test_to_markdown_nested_inline_fragments(self):
         cases = (
             ("<em><strong><i><b>x</b></i></strong></em>", "<em><strong><em>**x**</em></strong></em>"),
@@ -579,7 +588,8 @@ class TestNode(unittest.TestCase):
             source = "<ul><li><em>x<br>" * depth + "tail" + "</em></li></ul>" * depth
             output = JustHTML(source).to_markdown()
             lines = output.splitlines()
-            assert sum(line.lstrip(" ") == "- x" for line in lines) == depth
+            assert sum(line.lstrip(" ") == "- x" for line in lines) == min(depth, 64)
+            assert sum(line.lstrip(" ") == "x" for line in lines) == max(depth - 64, 0)
             assert lines[-1] == " " * min(2 * depth, 128) + "tail"
             assert max(len(line) - len(line.lstrip(" ")) for line in lines) <= 128
             assert len(output) < 135 * (2 * depth + 1)
@@ -764,9 +774,11 @@ class TestNode(unittest.TestCase):
                 output = JustHTML(source).to_markdown()
                 lines = [line for line in output.splitlines() if line.strip()]
                 assert len(lines) == depth
-                assert all(line.lstrip() == f"{marker} x" for line in lines)
-                assert lines[0] == f"{marker} x"
-                assert lines[-1] == " " * min((depth - 1) * (len(marker) + 1), 128) + f"{marker} x"
+                width = len(marker) + 1
+                limit = 128 // width
+                for index, line in enumerate(lines):
+                    prefix = " " * (min(index, limit) * width)
+                    assert line == prefix + (f"{marker} x" if index < limit else "x")
                 assert len(output) <= 135 * depth
 
     def test_to_markdown_nested_lists_scale_linearly(self):
@@ -1222,7 +1234,7 @@ class TestNode(unittest.TestCase):
 
     def test_to_markdown_walk_preserves_whitespace_for_text_nodes(self):
         b = _MarkdownBuilder()
-        _to_markdown_walk(Text("a\nb"), b, preserve_whitespace=True, list_depth=0)
+        _to_markdown_walk(Text("a\nb"), b, preserve_whitespace=True, list_columns=0)
         assert b.finish() == "a\nb"
 
     def test_markdown_builder_text_leading_whitespace_does_not_add_space(self):
@@ -1267,7 +1279,7 @@ class TestNode(unittest.TestCase):
         b = _MarkdownBuilder()
         doc = Document()
         doc.append_child(Text("Hi"))
-        _to_markdown_walk(doc, b, preserve_whitespace=False, list_depth=0)
+        _to_markdown_walk(doc, b, preserve_whitespace=False, list_columns=0)
         assert b.finish() == "Hi"
 
     def test_markdown_walk_document_without_children(self):
@@ -1284,7 +1296,7 @@ class TestNode(unittest.TestCase):
         b = _MarkdownBuilder()
         span = Node("span")
         span.append_child(Text("Hi"))
-        _to_markdown_walk(span, b, preserve_whitespace=False, list_depth=0)
+        _to_markdown_walk(span, b, preserve_whitespace=False, list_columns=0)
         assert b.finish() == "Hi"
 
     def test_insert_before(self):

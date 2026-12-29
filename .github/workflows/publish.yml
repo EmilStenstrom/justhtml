@@ -10,8 +10,6 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci.yml
-    with:
-      release: true
 
   pypi-publish:
     needs: verify

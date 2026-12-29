@@ -5,10 +5,6 @@ permissions:
 
 on:
   workflow_call:
-    inputs:
-      release:
-        type: boolean
-        required: true
   push:
     branches: [main]
   pull_request:
@@ -160,5 +156,4 @@ jobs:
           python -m tests.check_markdown
           python -m tests.check_markdown_headings
       - name: Check release boundaries
-        if: inputs.release
         run: python -m tests.check_release
