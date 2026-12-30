@@ -392,3 +392,94 @@
 |         <svg title>
 |           <d>
 |             "<"
+
+#data
+<svg><title><image>
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+|         <img>
+
+#data
+<math><mi><image>
+#errors
+(1,6): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <math math>
+|       <math mi>
+|         <img>
+
+#data
+<svg><title><html>
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+
+#data
+<dd><svg><desc><dt>
+#errors
+(1,4): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <dd>
+|       <svg svg>
+|         <svg desc>
+|           <dt>
+
+#data
+<svg><title><html lang=en>
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   lang="en"
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg title>
+
+#data
+<svg><image>
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <svg svg>
+|       <svg image>
+
+#data
+<li><math><mi><li>
+#errors
+(1,4): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <li>
+|       <math math>
+|         <math mi>
+|           <li>

@@ -655,3 +655,148 @@
 |         <tr>
 |           <script>
 |   <body>
+
+#data
+<template><col>y z
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <col>
+|         " "
+|   <body>
+
+#data
+<template><head><td>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|   <body>
+
+#data
+<template><frame><th>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|   <body>
+
+#data
+<template><html></br>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+(1,17): unexpected-end-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <br>
+|   <body>
+
+#data
+<template><td><body><th>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <td>
+|         <th>
+|   <body>
+
+#data
+<template><frameset><col>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|   <body>
+
+#data
+<template><col>y&#32;z&Tab;
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <col>
+|         " 	"
+|   <body>
+
+#data
+<template><body><td>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|   <body>
+
+#data
+<template><col>y
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <col>
+|   <body>
+
+#data
+<template><colgroup><body> x
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <colgroup>
+|         " x"
+|   <body>
+
+#data
+<template><noscript><td>
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#script-off
+#document
+| <html>
+|   <head>
+|     <template>
+|       content
+|         <noscript>
+|   <body>

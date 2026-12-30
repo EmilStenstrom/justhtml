@@ -355,3 +355,61 @@ expected-doctype-but-got-start-tag
 |       "Second"
 |     <menuitem>
 |       "Third"
+
+#data
+<p><b></p><p>\x00
+#errors
+(1,3): expected-doctype-but-got-start-tag
+(1,14): unexpected-null-character
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       <b>
+|     <p>
+
+#data
+<p><a><plaintext>
+#errors
+(1,3): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       <a>
+|     <plaintext>
+
+#data
+<p><a><plaintext>x
+#errors
+(1,3): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       <a>
+|     <plaintext>
+|       <a>
+|         "x"
+
+#data
+<p><b></p><p>\x00x
+#errors
+(1,3): expected-doctype-but-got-start-tag
+(1,14): unexpected-null-character
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <p>
+|       <b>
+|     <p>
+|       <b>
+|         "x"

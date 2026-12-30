@@ -1520,6 +1520,23 @@ class TestParserFragmentsAndTextModes(_ParserEngineTestCase):
 
 
 class TestParserPolicyProjection(_ParserEngineTestCase):
+    def test_ignored_tokens_preserve_recovery_across_sanitization_paths(self) -> None:
+        for source in (
+            "</head></br>x",
+            "</head><head>\n",
+            "<pre><!--c-->\nx",
+            "<template><frame><th></template>x",
+            "<template><td><body><th></template>x",
+            "<table><b><col>\n",
+            "<table> </",
+            "<p><b></p><p>\0",
+            "<p><a><plaintext>",
+            "<svg><title><image>",
+        ):
+            with self.subTest(source=source):
+                expected = JustHTML(source, transforms=[Sanitize()]).to_html(pretty=False)
+                assert JustHTML(source).to_html(pretty=False) == expected
+
     def test_only_cached_default_policies_use_the_constructor_fast_path(self) -> None:
         assert can_compile_engine_plan(DEFAULT_POLICY, fragment=True)
         assert can_compile_engine_plan(DEFAULT_DOCUMENT_POLICY, fragment=False)

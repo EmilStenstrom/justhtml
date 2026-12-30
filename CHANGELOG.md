@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.25.1] - 2026-12-30
+
+### Fixed
+
+- Match browser tree construction for malformed document and frameset tags,
+  HTML inside SVG and MathML, template cells, and table whitespace.
+- Preserve newlines after comments in `pre` and `listing`, and avoid inserting
+  empty formatting elements for ignored NULs or empty `plaintext` elements.
+
 ## [3.25.0] - 2026-12-29
 
 ### Security

@@ -518,3 +518,43 @@ y -->
 |       <math annotation-xml>
 |         encoding="application/xml"
 |         "a�b"
+
+#data
+<pre><!--c-->\x0ax
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <pre>
+|       <!-- c -->
+|       "
+x"
+
+#data
+<listing><!--c-->\x0ax
+#errors
+(1,9): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <listing>
+|       <!-- c -->
+|       "
+x"
+
+#data
+<pre></>\x0ax
+#errors
+(1,5): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <pre>
+|       "x"

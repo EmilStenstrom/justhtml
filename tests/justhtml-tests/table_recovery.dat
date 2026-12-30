@@ -207,3 +207,87 @@
 |       "H"
 |     <table>
 |       <colgroup>
+
+#data
+<table><b><col>\x0a
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <b>
+|     <table>
+|       <colgroup>
+|         <col>
+|         "
+"
+
+#data
+<table> </
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     " </"
+|     <table>
+
+#data
+<table><b><col>&NewLine;x
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <b>
+|     <b>
+|       "x"
+|     <table>
+|       <colgroup>
+|         <col>
+|         "
+"
+
+#data
+<table><colgroup><html> x
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     "x"
+|     <table>
+|       <colgroup>
+|         " "
+
+#data
+<table> </>x
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     " x"
+|     <table>
+
+#data
+<table>&#32;</></> </>x
+#errors
+(1,7): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     "  x"
+|     <table>

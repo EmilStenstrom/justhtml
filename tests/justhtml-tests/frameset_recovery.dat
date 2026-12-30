@@ -38,14 +38,13 @@
 (1,29): unexpected-token-in-frameset
 (1,41): unexpected-token-in-frameset
 (1,47): unexpected-start-tag
-(1,57): unexpected-start-tag-ignored
 (1,57): expected-closing-tag-but-got-eof
 
 #document
 | <html>
 |   <head>
 |   <frameset>
-
+|     <frameset>
 
 #script-off
 
@@ -288,3 +287,14 @@ unexpected-null-character
 |     class="x"
 |     <svg svg>
 |       <svg desc>
+
+#data
+<frameset><html><!--c-->
+#errors
+(1,10): expected-doctype-but-got-start-tag
+
+#document
+| <html>
+|   <head>
+|   <frameset>
+|     <!-- c -->

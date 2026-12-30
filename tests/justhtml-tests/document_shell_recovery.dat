@@ -666,3 +666,30 @@
 |   <head>
 |   <body>
 |     "š"
+
+#data
+</head></br>x
+#errors
+(1,1): expected-doctype-but-got-chars
+(1,1): unexpected-end-tag
+(1,8): unexpected-end-tag
+
+#document
+| <html>
+|   <head>
+|   <body>
+|     <br>
+|     "x"
+
+#data
+</head><head>\x0a
+#errors
+(1,1): expected-doctype-but-got-chars
+(1,1): unexpected-end-tag
+
+#document
+| <html>
+|   <head>
+|   "
+"
+|   <body>
